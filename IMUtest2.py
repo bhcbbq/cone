@@ -315,7 +315,11 @@ class State(Enum):
     AVOID_ALIGN_PAUSE = auto()
     AVOID_FORWARD = auto()
     RECOVERY_TURN_IN = auto()
-    RECOVERY_DIAGONAL = auto()
+    RECOVERY_TURN_PAUSE = auto()       # 추가: 복귀 회전 후 실제 회전각 확정
+    RECOVERY_DIAGONAL = auto()         # 수정: 60cm 대각선 전진
+    RECOVERY_DIAGONAL_PAUSE = auto()   # 추가: 대각선 전진 후 정지 및 영점 보정
+    RECOVERY_ALIGN = auto()            # 추가: 정면 정렬 회전
+    RECOVERY_LANE_WAIT = auto()        # 추가: 정지 상태에서 차선 인식 대기 (5초 타임아웃 종료)
 
 
 class AvoidDirection(Enum):
@@ -665,7 +669,7 @@ def check_recovery_lane_detection(is_detected):
 
 
 def run_fsm(error, is_detected, frame, pair, left_d, front_d, right_d):
-    global avoid_direction, state, front_obstacle_count, avoid_count, recovery_done_count
+    global avoid_direction, state, front_obstacle_count, avoid_count, recovery_done_count, is_running
     if safety_fault is not None:
         force_stop()
         return
@@ -800,42 +804,105 @@ def run_fsm(error, is_detected, frame, pair, left_d, front_d, right_d):
             transition(State.AVOID_FORWARD)
         return
 
-    # 5. 직진 통과
+   # 5. 직진 통과
     if state == State.AVOID_FORWARD:
         set_command(PASS_SPEED, 0.0)
         min_pass_time = 1.0 / PASS_SPEED
 
         if state_elapsed() >= min_pass_time:
             force_stop()
+            angle_now, _, _ = get_gyro_snapshot()
+            run_fsm.recovery_turn_start_angle = angle_now
             print("[통과] 지정 시간 직진 완료 -> 복귀 기동 시작", flush=True)
             reset_turn()
             transition(State.RECOVERY_TURN_IN)
         return
 
-    # 6. 복귀 기동 (RECOVERY_TURN_ANGLE_DEG 자이로 적분 제어)
+    # 6. 복귀 기동 (기존 RECOVERY_TURN_ANGLE_DEG 유지)
     if state == State.RECOVERY_TURN_IN:
         run_direct_gyro_turn(
             -avoid_direction.value,
-            State.RECOVERY_DIAGONAL,
+            State.RECOVERY_TURN_PAUSE,
             target_angle_deg=RECOVERY_TURN_ANGLE_DEG,
         )
         return
 
-    if state == State.RECOVERY_DIAGONAL:
-        if not IGNORE_LANE_MODE and check_recovery_lane_detection(is_detected):
-            return
-        set_command(PASS_SPEED, 0.0)
-
-        recovery_timeout = 1.5 if IGNORE_LANE_MODE else 6.0
-        if state_elapsed() >= recovery_timeout:
-            force_stop()
-            if IGNORE_LANE_MODE:
-                print("[복귀 완료] 차선 미사용 테스트 모드 -> LANE_FOLLOWING 복귀", flush=True)
-            else:
-                print("[에러] 타임아웃: 차선을 찾지 못했습니다.", flush=True)
-            transition(State.LANE_FOLLOWING)
+    # 6-1. 복귀 회전 후 정지 대기 + 실제 회전각(관성 포함) 확정
+    if state == State.RECOVERY_TURN_PAUSE:
+        force_stop()
+        if state_elapsed() >= 0.35:
+            angle_after_stop, _, _ = get_gyro_snapshot()
+            start_ang = getattr(run_fsm, "recovery_turn_start_angle", angle_after_stop)
+            actual_turned = abs(angle_after_stop - start_ang)
+            run_fsm.actual_recovery_turn_deg = actual_turned if actual_turned >= 2.0 else RECOVERY_TURN_ANGLE_DEG
+            print(
+                f"[복귀 회전 정지 완료] 실제 회전각(관성 포함) = {run_fsm.actual_recovery_turn_deg:.2f} deg",
+                flush=True,
+            )
+            transition(State.RECOVERY_DIAGONAL)
         return
 
+    # 6-2. 복귀 대각선 전진 (약 60cm 이동)
+    if state == State.RECOVERY_DIAGONAL:
+        recovery_diag_time = 0.60 / PASS_SPEED
+
+        if state_elapsed() >= recovery_diag_time:
+            force_stop()
+            run_fsm.recovery_align_bias_started = False
+            print("[복귀 대각선 전진 종료] 정지 후 정면 정렬 회전 준비", flush=True)
+            transition(State.RECOVERY_DIAGONAL_PAUSE)
+            return
+
+        set_command(PASS_SPEED, 0.0)
+        return
+
+    # 6-3. 대각선 전진 직후 완전 정지 + 영점 재보정
+    if state == State.RECOVERY_DIAGONAL_PAUSE:
+        force_stop()
+        elapsed = state_elapsed()
+        if elapsed >= 0.20 and not getattr(run_fsm, "recovery_align_bias_started", False):
+            start_bias_calibration()
+            run_fsm.recovery_align_bias_started = True
+
+        if elapsed >= 0.45:
+            finish_bias_calibration()
+            run_fsm.recovery_align_bias_started = False
+            reset_turn()
+            transition(State.RECOVERY_ALIGN)
+        return
+
+    # 6-4. 정면 정렬 회전 (복귀 회전한 각도만큼 반대 방향으로 회전)
+    if state == State.RECOVERY_ALIGN:
+        align_target_deg = getattr(run_fsm, "actual_recovery_turn_deg", RECOVERY_TURN_ANGLE_DEG)
+        run_direct_gyro_turn(
+            avoid_direction.value,
+            State.RECOVERY_LANE_WAIT,
+            target_angle_deg=align_target_deg,
+            max_speed=ALIGN_TURN_SPEED,
+            slow_speed=ALIGN_TURN_SLOW_SPEED,
+        )
+        return
+
+    # 6-5. 정면 정렬 후 일시 정지(Pause) 상태에서 차선 인식 대기
+    if state == State.RECOVERY_LANE_WAIT:
+        force_stop()
+
+        if IGNORE_LANE_MODE:
+            if state_elapsed() >= 1.0:
+                print("[복귀 완료] 차선 미사용 테스트 모드 -> LANE_FOLLOWING 복귀", flush=True)
+                transition(State.LANE_FOLLOWING)
+            return
+
+        # 차선이 인식되면 LANE_FOLLOWING(라인 트레이싱)으로 복귀
+        if check_recovery_lane_detection(is_detected):
+            return
+
+        # 정지 상태에서 5초 이상 차선 미인식 시 프로그램 종료
+        if state_elapsed() >= 5.0:
+            print("[종료] 정지 상태에서 5초 이상 차선 미인식 -> 주행 종료", flush=True)
+            force_stop()
+            is_running = False
+        return
 
 # ============================================================
 # Main Loop
@@ -903,7 +970,7 @@ def main():
             failure_count = 0
             frame_time = time.monotonic()
 
-            need_lane = (not IGNORE_LANE_MODE) and state in (State.LANE_FOLLOWING, State.RECOVERY_DIAGONAL)
+            need_lane = (not IGNORE_LANE_MODE) and state in (State.LANE_FOLLOWING, State.RECOVERY_LANE_WAIT)
             if need_lane:
                 error, result_image, is_detected, pair, raw_edges, lane_edges_img = process_lane_frame(
                     frame, lane_tracker, frame_time
