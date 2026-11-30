@@ -32,7 +32,7 @@ GYRO_LSB_PER_DEG = 16.4         # 16비트 자이로(±2000 deg/s) 표준 계수
 GYRO_SIGN = 1.0                 # 왼쪽 회전 시 + 증가면 1.0, 반대면 -1.0
 
 TURN_ANGLE_DEG = 20.0           # 회피 회전 목표 각도 (도)
-ALIGN_ANGLE_OFFSET_DEG = 0.0    # 정렬 회전 미세 보정 각도 (덜 돌면 +1.5, 더 돌면 -1.5)
+ALIGN_ANGLE_OFFSET_DEG = 5.0    # 정렬 회전 미세 보정 각도 (덜 돌면 +1.5, 더 돌면 -1.5)
 RECOVERY_TURN_ANGLE_DEG = 8.0   # 복귀 회전 목표 각도 (도)
 TURN_TOLERANCE_DEG = 1.5        # 회전 목표 허용 오차 (도)
 
