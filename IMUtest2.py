@@ -23,7 +23,7 @@ from ultrasonic_reader import UltrasonicReader
 # ============================================================
 # True : 차선 없이 집에서 직진 주행 + 초음파 장애물 회피 알고리즘만 테스트
 # False: 실제 인공 도로에서 차선 추종 + 장애물 회피 함께 동작
-IGNORE_LANE_MODE = True
+IGNORE_LANE_MODE = False
 
 # ============================================================
 # Gyro Integration & Direct Wheel Turn Settings
