@@ -40,7 +40,7 @@ TURN_TOLERANCE_DEG = 1.5        # 회전 목표 허용 오차 (도)
 DIRECT_TURN_SPEED = 0.15        # 기본 제자리 회전 바퀴 속도
 DIRECT_TURN_SLOW_SPEED = 0.11   # 목표각 근접 시 감속 바퀴 속도
 DIRECT_TURN_SLOW_REMAIN_DEG = 25.0
-
+    
 # 정렬 회전(AVOID_ALIGN) 전용 속도 (고마찰 바닥에서도 멈칫거리지 않는 저속)
 ALIGN_TURN_SPEED = 0.105        # 정렬 회전 시작 바퀴 속도
 ALIGN_TURN_SLOW_SPEED = 0.080   # 정렬 목표각 근접 시 감속 바퀴 속도
