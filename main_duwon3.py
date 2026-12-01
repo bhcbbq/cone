@@ -64,7 +64,7 @@ AVOID_FORWARD_DIST_M = 1.00     # 5. 정면 감지 시 직진 통과 목표 거�
 RECOVERY_DIAGONAL_DIST_M = 0.60 # 6-2. 정면 감지 시 복귀 대각선 전진 목표 거리 (60cm)
 
 # 측면(좌/우측) 초음파만 감지될 때의 소폭 회피 이동 거리 (m)
-SIDE_AVOID_DIAGONAL_DIST_M = 0.35    # 측면 감지 시 대각선 전진 목표 거리 (35cm)
+SIDE_AVOID_DIAGONAL_DIST_M = 0.50    # 측면 감지 시 대각선 전진 목표 거리 (35cm)
 SIDE_AVOID_FORWARD_DIST_M = 0.70     # 측면 감지 시 직진 통과 목표 거리 (70cm)
 SIDE_RECOVERY_DIAGONAL_DIST_M = 0.35 # 측면 감지 시 복귀 대각선 전진 목표 거리 (35cm)
 ODOM_STALE_TIMEOUT_S = 1.0
