@@ -301,8 +301,8 @@ BASE_SPEED = 0.25             # m/s (주행 기본 속도)
 AVOID_SPEED = 0.15            # m/s (대각선 회피 속도)
 PASS_SPEED = 0.40             # m/s (직진 통과 및 복귀 대각선 속도)
 
-FRONT_STOP_CM = 70.0          # 정면 초음파 장애물 감지 임계 거리 (cm)
-SIDE_STOP_CM = 40.0           # 좌/우측 초음파 소폭 회피 감지 임계 거리 (cm, 정면 동시 감지 포함)
+FRONT_STOP_CM = 50.0         # 정면 초음파 장애물 감지 임계 거리 (cm)
+SIDE_STOP_CM = 55.0           # 좌/우측 초음파 소폭 회피 감지 임계 거리 (cm, 정면 동시 감지 포함)
 
 CONTROL_PERIOD_S = 0.02
 NO_OBSTACLE = -1.0
