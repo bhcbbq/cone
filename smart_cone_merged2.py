@@ -1720,7 +1720,7 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
 
     # 6-2. 복귀 대각선 전진 (약 60cm 이동)
     if cur_state == AvoidState.RECOVERY_DIAGONAL:
-        recovery_diag_time = 0.60 / PASS_SPEED
+        recovery_diag_time = 0.50 / PASS_SPEED
         if avoid_state_elapsed() >= recovery_diag_time:
             force_stop_avoid()
             run_avoidance_fsm.recovery_align_bias_started = False
