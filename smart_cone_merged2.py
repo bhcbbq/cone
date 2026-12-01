@@ -94,13 +94,13 @@ RETURN_DETECT_STABLE_FRAMES = 5  # 180도 회전 후 정지 상태에서 차선 
 GYRO_LSB_PER_DEG = 16.4  # 16비트 자이로(±2000 deg/s) 표준 계수
 GYRO_SIGN = 1.0  # 왼쪽 회전 시 + 증가면 1.0, 반대면 -1.0
 
-TURN_ANGLE_DEG = 20.0  # 회피 회전 목표 각도 (도)
-ALIGN_ANGLE_OFFSET_DEG = 4.0  # 정렬 회전 미세 보정 각도 (덜 돌면 +, 더 돌면 -)
+TURN_ANGLE_DEG = 30.0  # 회피 회전 목표 각도 (도)
+ALIGN_ANGLE_OFFSET_DEG = 2.0  # 정렬 회전 미세 보정 각도 (덜 돌면 +, 더 돌면 -)
 RECOVERY_TURN_ANGLE_DEG = 8.0  # 복귀 회전 목표 각도 (도)
 TURN_TOLERANCE_DEG = 1.5  # 회전 목표 허용 오차 (도)
 
 DIRECT_TURN_SPEED = 0.2  # 기본 회피/복귀 제자리 회전 바퀴 속도
-DIRECT_TURN_SLOW_SPEED = 0.14  # 목표각 근접 시 감속 바퀴 속도
+DIRECT_TURN_SLOW_SPEED = 0.14  # 목표각 근접 시 감속 바퀴 속도6
 DIRECT_TURN_SLOW_REMAIN_DEG = 8.0
 
 ALIGN_TURN_SPEED = 0.2  # 정렬 회전 시작 바퀴 속도
@@ -113,7 +113,7 @@ IMU_MIN_MOTION_DEG = 1.0
 IMU_MAX_STEP_DEG = 45.0
 
 # --- 초음파 / 카메라 / 제어 주기 설정 ---
-FRONT_STOP_CM = 70.0
+FRONT_STOP_CM = 60.0
 NO_OBSTACLE = -1.0
 
 FRAME_TIMEOUT = 0.5
@@ -1819,7 +1819,7 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
 
     # 3. 대각선 전진 (고정 시간 동안 직진 이동)
     if cur_state == AvoidState.AVOID_DIAGONAL:
-        extra_time = 0.55 / AVOID_SPEED
+        extra_time = 0.40 / AVOID_SPEED
         if avoid_state_elapsed() >= extra_time:
             force_stop_avoid()
             run_avoidance_fsm.align_bias_started = False
