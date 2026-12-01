@@ -32,7 +32,6 @@ from lane_detection_ver2 import LaneTracker, lane_edges, draw_result
 from light_control import LightControl
 from ultrasonic_reader import UltrasonicReader
 
-
 # ============================================================
 # SETTINGS
 # ============================================================
@@ -66,45 +65,46 @@ UGV_BAUD = 115200
 
 HC12_PORT = "/dev/ttyTHS1"
 HC12_BAUD = 115200
+HC12_FAILSAFE_TIMEOUT_S = 2.0
 
-ULTRASONIC_PORT = "/dev/ttyUSB0"   # 초음파 센서 아두이노
+ULTRASONIC_PORT = "/dev/ttyUSB0"  # 초음파 센서 아두이노
 ULTRASONIC_BAUD = 115200
 
-LAMP_PORT = "/dev/ttyUSB1"         # 램프 제어 아두이노 (초음파 포트와 겹치지 않게 확인)
+LAMP_PORT = "/dev/ttyUSB1"  # 램프 제어 아두이노 (초음파 포트와 겹치지 않게 확인)
 LAMP_BAUD = 115200
 
 # --- 주행 속도 설정 ---
-BASE_SPEED = 0.25                  # 자율 차선추종 기본 속도 (m/s)
-AVOID_SPEED = 0.15                 # 장애물 회피 대각선 전진 속도 (m/s)
-PASS_SPEED = 0.40                  # 장애물 직진 통과 및 복귀 대각선 속도 (m/s)
+BASE_SPEED = 0.25  # 자율 차선추종 기본 속도 (m/s)
+AVOID_SPEED = 0.15  # 장애물 회피 대각선 전진 속도 (m/s)
+PASS_SPEED = 0.40  # 장애물 직진 통과 및 복귀 대각선 속도 (m/s)
 
 # 수동 주행 전용 속도 (앱 슬라이더 SPEED:0.20 ~ 0.50로 변경)
 MANUAL_SPEED = 0.30
 MANUAL_SPEED_MIN = 0.20
 MANUAL_SPEED_MAX = 0.50
-MANUAL_INNER_RATIO = 0.50          # 대각선 수동 주행 시 안쪽 바퀴 속도 비율
+MANUAL_INNER_RATIO = 0.50  # 대각선 수동 주행 시 안쪽 바퀴 속도 비율
 
 # --- RETURN (180도 회전 복귀) 설정 ---
 RETURN_TURN_TARGET_DEG = 180.0
 RETURN_TURN_TOLERANCE_DEG = 3.0
 TURN_SLOW_REMAIN_DEG = 25.0
-RETURN_DETECT_STABLE_FRAMES = 5    # 180도 회전 후 정지 상태에서 차선 연속 확인 프레임 수
+RETURN_DETECT_STABLE_FRAMES = 5  # 180도 회전 후 정지 상태에서 차선 연속 확인 프레임 수
 
 # --- 장애물 회피 자이로 적분 및 제자리 회전 설정 ---
-GYRO_LSB_PER_DEG = 16.4            # 16비트 자이로(±2000 deg/s) 표준 계수
-GYRO_SIGN = 1.0                    # 왼쪽 회전 시 + 증가면 1.0, 반대면 -1.0
+GYRO_LSB_PER_DEG = 16.4  # 16비트 자이로(±2000 deg/s) 표준 계수
+GYRO_SIGN = 1.0  # 왼쪽 회전 시 + 증가면 1.0, 반대면 -1.0
 
-TURN_ANGLE_DEG = 20.0              # 회피 회전 목표 각도 (도)
-ALIGN_ANGLE_OFFSET_DEG = 0.0      # 정렬 회전 미세 보정 각도 (덜 돌면 +, 더 돌면 -)
-RECOVERY_TURN_ANGLE_DEG = 8.0      # 복귀 회전 목표 각도 (도)
-TURN_TOLERANCE_DEG = 1.5           # 회전 목표 허용 오차 (도)
+TURN_ANGLE_DEG = 20.0  # 회피 회전 목표 각도 (도)
+ALIGN_ANGLE_OFFSET_DEG = 0.0  # 정렬 회전 미세 보정 각도 (덜 돌면 +, 더 돌면 -)
+RECOVERY_TURN_ANGLE_DEG = 8.0  # 복귀 회전 목표 각도 (도)
+TURN_TOLERANCE_DEG = 1.5  # 회전 목표 허용 오차 (도)
 
-DIRECT_TURN_SPEED = 0.2           # 기본 회피/복귀 제자리 회전 바퀴 속도
-DIRECT_TURN_SLOW_SPEED = 0.14     # 목표각 근접 시 감속 바퀴 속도
+DIRECT_TURN_SPEED = 0.2  # 기본 회피/복귀 제자리 회전 바퀴 속도
+DIRECT_TURN_SLOW_SPEED = 0.14  # 목표각 근접 시 감속 바퀴 속도
 DIRECT_TURN_SLOW_REMAIN_DEG = 8.0
 
-ALIGN_TURN_SPEED = 0.2           # 정렬 회전 시작 바퀴 속도
-ALIGN_TURN_SLOW_SPEED = 0.12     # 정렬 목표각 근접 시 감속 바퀴 속도
+ALIGN_TURN_SPEED = 0.2  # 정렬 회전 시작 바퀴 속도
+ALIGN_TURN_SLOW_SPEED = 0.12  # 정렬 목표각 근접 시 감속 바퀴 속도
 
 TURN_TIMEOUT_S = 8.0
 IMU_STALE_TIMEOUT_S = 0.35
@@ -146,11 +146,11 @@ class AvoidState(Enum):
     AVOID_ALIGN_PAUSE = auto()
     AVOID_FORWARD = auto()
     RECOVERY_TURN_IN = auto()
-    RECOVERY_TURN_PAUSE = auto()       # 복귀 회전 후 실제 회전각 확정
-    RECOVERY_DIAGONAL = auto()         # 60cm 대각선 전진
-    RECOVERY_DIAGONAL_PAUSE = auto()   # 대각선 전진 후 정지 및 영점 보정
-    RECOVERY_ALIGN = auto()            # 정면 정렬 회전
-    RECOVERY_LANE_WAIT = auto()        # 정지 상태에서 차선 인식 대기 (5초 타임아웃)
+    RECOVERY_TURN_PAUSE = auto()  # 복귀 회전 후 실제 회전각 확정
+    RECOVERY_DIAGONAL = auto()  # 60cm 대각선 전진
+    RECOVERY_DIAGONAL_PAUSE = auto()  # 대각선 전진 후 정지 및 영점 보정
+    RECOVERY_ALIGN = auto()  # 정면 정렬 회전
+    RECOVERY_LANE_WAIT = auto()  # 정지 상태에서 차선 인식 대기 (5초 타임아웃)
 
 
 class AvoidDirection(Enum):
@@ -171,6 +171,9 @@ hc12_write_lock = threading.Lock()
 mode = "IDLE"
 is_running = True
 control_failure = None
+
+last_hc12_rx_time = time.monotonic()
+hc12_failsafe_triggered = False
 
 # 시리얼 및 장치 핸들
 ugv_serial = None
@@ -236,7 +239,7 @@ recovery_detect_count = 0
 
 avoid_speed_cmd = 0.0
 avoid_angular_override = None
-avoid_direct_wheels = None   # (L, R) 설정 시 {"T":1,"L":...,"R":...} 다이렉트 전송
+avoid_direct_wheels = None  # (L, R) 설정 시 {"T":1,"L":...,"R":...} 다이렉트 전송
 turn_context = None
 safety_fault = None
 
@@ -280,7 +283,10 @@ def send_raw_ugv(message):
             ugv_serial.write(message.encode("utf-8"))
             ugv_serial.flush()
     except Exception as exc:
-        print(f"[경고] UGV 다이렉트 시리얼 전송 지연 무시: {type(exc).__name__}: {exc}", flush=True)
+        print(
+            f"[경고] UGV 다이렉트 시리얼 전송 지연 무시: {type(exc).__name__}: {exc}",
+            flush=True,
+        )
 
 
 def send_driving_safe(speed, angular_z):
@@ -375,7 +381,9 @@ def set_avoid_command(speed, angular_override):
     with state_lock:
         avoid_direct_wheels = None
         avoid_speed_cmd = float(speed)
-        avoid_angular_override = None if angular_override is None else float(angular_override)
+        avoid_angular_override = (
+            None if angular_override is None else float(angular_override)
+        )
 
 
 def set_avoid_direct_wheels(left_speed, right_speed):
@@ -448,7 +456,10 @@ def latch_safety_fault(reason):
     force_stop_avoid()
     stop_ugv_now()
     if triggered:
-        print(f"[SAFETY STOP] {reason}; STOP 또는 EMERGENCY_STOP 후 재시작하세요", flush=True)
+        print(
+            f"[SAFETY STOP] {reason}; STOP 또는 EMERGENCY_STOP 후 재시작하세요",
+            flush=True,
+        )
         send_hc12("EMERGENCY")
 
 
@@ -534,7 +545,10 @@ def run_direct_gyro_turn(
     remaining = max(0.0, target_angle_deg - turned_deg)
     if remaining <= TURN_TOLERANCE_DEG:
         force_stop_avoid()
-        print(f"[GYRO TURN DONE] turned={turned_deg:.2f} deg (target={target_angle_deg:.1f} deg)", flush=True)
+        print(
+            f"[GYRO TURN DONE] turned={turned_deg:.2f} deg (target={target_angle_deg:.1f} deg)",
+            flush=True,
+        )
         reset_turn()
         transition_avoid(next_state)
         return True
@@ -564,6 +578,9 @@ def hc12_thread_task():
     global MANUAL_SPEED
     global manual_left_speed
     global manual_right_speed
+
+    global last_hc12_rx_time
+    global hc12_failsafe_triggered
 
     global start_odl
     global start_odr
@@ -604,6 +621,14 @@ def hc12_thread_task():
                     buffer = ""
 
                     if not cmd:
+                        continue
+
+                    # HC-12에서 정상 데이터가 들어온 시각 갱신
+                    last_hc12_rx_time = time.monotonic()
+                    hc12_failsafe_triggered = False
+
+                    # 앱에서 주기적으로 보내는 연결 확인 신호
+                    if cmd == "HEARTBEAT":
                         continue
 
                     print("[HC12 RX]", cmd, flush=True)
@@ -715,7 +740,11 @@ def hc12_thread_task():
                             "RETURN_DRIVE",
                         ):
                             send_hc12("MANUAL_BLOCKED")
-                            print("[수동] 자율주행/복귀 중 명령 차단:", direction, flush=True)
+                            print(
+                                "[수동] 자율주행/복귀 중 명령 차단:",
+                                direction,
+                                flush=True,
+                            )
                             continue
 
                         if direction == "STOP":
@@ -852,7 +881,9 @@ def hc12_thread_task():
                         set_lamp(False)  # [램프] 복귀 시작 → 끄기
                         send_hc12("RETURNING")
                         print("[RETURN] IMU yaw 기준 180도 회전 시작", flush=True)
-                        print("[RETURN] 시작 yaw:", f"{start_yaw_log:.1f} deg", flush=True)
+                        print(
+                            "[RETURN] 시작 yaw:", f"{start_yaw_log:.1f} deg", flush=True
+                        )
                         print("[RETURN] 복귀거리:", f"{ret_dist_log:.2f} m", flush=True)
                         continue
 
@@ -933,7 +964,10 @@ def ugv_receive_thread_task():
     global tipped_notified
     global shared_gyro_angle, shared_gyro_time, shared_gyro_seq
 
-    print("[알림] 통합 UGV 수신 스레드 시작 (T:1001 자이로 + T:2100/2102 오도메트리)", flush=True)
+    print(
+        "[알림] 통합 UGV 수신 스레드 시작 (T:1001 자이로 + T:2100/2102 오도메트리)",
+        flush=True,
+    )
 
     buffer = ""
     last_gz_time = None
@@ -976,7 +1010,9 @@ def ugv_receive_thread_task():
                                         dt = now_mono - last_gz_time
                                         if 0.0 < dt <= 0.25:
                                             deg_per_sec = (
-                                                GYRO_SIGN * (raw_gz - gyro_bias) / GYRO_LSB_PER_DEG
+                                                GYRO_SIGN
+                                                * (raw_gz - gyro_bias)
+                                                / GYRO_LSB_PER_DEG
                                             )
                                             shared_gyro_angle += deg_per_sec * dt
                                     last_gz_time = now_mono
@@ -1137,11 +1173,21 @@ def ugv_receive_thread_task():
                                     should_stop_ugv = True
                                     should_lamp_on = True
                                     should_reset_avoid = True
-                                    hc12_messages.append(f"DISTANCE:{arrived_distance:.2f}")
+                                    hc12_messages.append(
+                                        f"DISTANCE:{arrived_distance:.2f}"
+                                    )
                                     hc12_messages.append("ARRIVED")
 
-                                    print("[목표거리 도착 - Jetson]", f"{arrived_distance:.2f} m", flush=True)
-                                    print("[도착] RETURN 저장거리:", f"{return_drive_distance:.2f} m", flush=True)
+                                    print(
+                                        "[목표거리 도착 - Jetson]",
+                                        f"{arrived_distance:.2f} m",
+                                        flush=True,
+                                    )
+                                    print(
+                                        "[도착] RETURN 저장거리:",
+                                        f"{return_drive_distance:.2f} m",
+                                        flush=True,
+                                    )
                                     print("[도착] ARRIVED - UGV STOP", flush=True)
 
                             elif stop_pending:
@@ -1150,25 +1196,45 @@ def ugv_receive_thread_task():
                                 return_drive_distance = mission_outbound_total
                                 hc12_messages.append(f"DISTANCE:{segment_distance:.2f}")
                                 hc12_messages.append("STOPPED")
-                                print("[STOP 최종거리]", f"{segment_distance:.2f} m", flush=True)
-                                print("[누적 전진거리]", f"{mission_outbound_total:.2f} m", flush=True)
+                                print(
+                                    "[STOP 최종거리]",
+                                    f"{segment_distance:.2f} m",
+                                    flush=True,
+                                )
+                                print(
+                                    "[누적 전진거리]",
+                                    f"{mission_outbound_total:.2f} m",
+                                    flush=True,
+                                )
                                 stop_pending = False
 
                         # RETURN_TURN: IMU yaw 변화량 누적으로 180도 회전
                         if current_mode == "RETURN_TURN":
-                            if current_yaw is not None and return_turn_last_yaw is not None:
-                                yaw_delta = (current_yaw - return_turn_last_yaw + 180.0) % 360.0 - 180.0
+                            if (
+                                current_yaw is not None
+                                and return_turn_last_yaw is not None
+                            ):
+                                yaw_delta = (
+                                    current_yaw - return_turn_last_yaw + 180.0
+                                ) % 360.0 - 180.0
 
                                 if return_turn_direction == 0 and abs(yaw_delta) >= 0.5:
                                     return_turn_direction = 1 if yaw_delta > 0 else -1
 
-                                if abs(yaw_delta) <= 45.0 and return_turn_direction != 0:
+                                if (
+                                    abs(yaw_delta) <= 45.0
+                                    and return_turn_direction != 0
+                                ):
                                     directed_delta = yaw_delta * return_turn_direction
                                     return_turn_accum_deg += directed_delta
-                                    return_turn_accum_deg = max(0.0, return_turn_accum_deg)
+                                    return_turn_accum_deg = max(
+                                        0.0, return_turn_accum_deg
+                                    )
 
                                 return_turn_last_yaw = current_yaw
-                                remaining_deg = max(0.0, RETURN_TURN_TARGET_DEG - return_turn_accum_deg)
+                                remaining_deg = max(
+                                    0.0, RETURN_TURN_TARGET_DEG - return_turn_accum_deg
+                                )
 
                                 print(
                                     "[RETURN 회전]",
@@ -1183,7 +1249,10 @@ def ugv_receive_thread_task():
                                     should_stop_ugv = True
                                     mode = "RETURN_ALIGN"
                                     print("[RETURN] IMU 180도 회전 완료", flush=True)
-                                    print("[RETURN] 정지 상태에서 차선 인식 대기 시작", flush=True)
+                                    print(
+                                        "[RETURN] 정지 상태에서 차선 인식 대기 시작",
+                                        flush=True,
+                                    )
 
                         # RETURN_DRIVE: 복귀 거리 측정 (상태별 실시간 누적)
                         elif current_mode == "RETURN_DRIVE":
@@ -1222,7 +1291,10 @@ def ugv_receive_thread_task():
                                     return_drive_start_odr = None
                                     paused_return_mode = None
                                     align_stable_count = 0
-                                    print("[RETURN] 복귀 완료 - 다음 주행 준비 완료", flush=True)
+                                    print(
+                                        "[RETURN] 복귀 완료 - 다음 주행 준비 완료",
+                                        flush=True,
+                                    )
 
                     if should_reset_avoid:
                         reset_avoidance_fsm()
@@ -1239,7 +1311,10 @@ def ugv_receive_thread_task():
                 elif '"T":2102' in line:
                     print("[UGV RX]", line, flush=True)
                     if not USE_ESP32_TARGET_STOP:
-                        print("[T2102 무시] Jetson 상태별 엔코더 거리 제어 사용 중", flush=True)
+                        print(
+                            "[T2102 무시] Jetson 상태별 엔코더 거리 제어 사용 중",
+                            flush=True,
+                        )
                         continue
 
                     with state_lock:
@@ -1252,7 +1327,10 @@ def ugv_receive_thread_task():
                     stop_ugv_now()
 
                     if already_arrived:
-                        print("[T2102] Jetson에서 이미 목표거리 도착 처리 완료", flush=True)
+                        print(
+                            "[T2102] Jetson에서 이미 목표거리 도착 처리 완료",
+                            flush=True,
+                        )
                         continue
 
                     set_lamp(True)  # [램프] 도착 → 켜기
@@ -1268,8 +1346,16 @@ def ugv_receive_thread_task():
                             ret_dist_log = return_drive_distance
 
                         send_hc12(f"DISTANCE:{arrived_distance:.2f}")
-                        print("[도착] 마지막 구간:", f"{arrived_distance:.2f} m", flush=True)
-                        print("[도착] RETURN 저장거리:", f"{ret_dist_log:.2f} m", flush=True)
+                        print(
+                            "[도착] 마지막 구간:",
+                            f"{arrived_distance:.2f} m",
+                            flush=True,
+                        )
+                        print(
+                            "[도착] RETURN 저장거리:",
+                            f"{ret_dist_log:.2f} m",
+                            flush=True,
+                        )
                     except Exception as e:
                         print("[T2102 거리 오류]", e, flush=True)
 
@@ -1416,7 +1502,9 @@ def check_recovery_lane_detection(is_detected):
         if recovery_detect_count >= 3:
             recovery_detect_count = 0
             set_avoid_command(BASE_SPEED, None)
-            print("[RECOVERY COMPLETE] 차선 포착 완료 -> LANE_FOLLOWING 복귀", flush=True)
+            print(
+                "[RECOVERY COMPLETE] 차선 포착 완료 -> LANE_FOLLOWING 복귀", flush=True
+            )
             transition_avoid(AvoidState.LANE_FOLLOWING)
             return True
     else:
@@ -1519,7 +1607,9 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
         force_stop_avoid()
         if avoid_state_elapsed() >= 0.35:
             angle_after_stop, _, _ = get_gyro_snapshot()
-            start_ang = getattr(run_avoidance_fsm, "turn_out_start_angle", angle_after_stop)
+            start_ang = getattr(
+                run_avoidance_fsm, "turn_out_start_angle", angle_after_stop
+            )
             actual_turned = abs(angle_after_stop - start_ang)
             run_avoidance_fsm.actual_turn_out_deg = (
                 actual_turned if actual_turned >= 3.0 else TURN_ANGLE_DEG
@@ -1549,7 +1639,9 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
     if cur_state == AvoidState.AVOID_DIAGONAL_PAUSE:
         force_stop_avoid()
         elapsed = avoid_state_elapsed()
-        if elapsed >= 0.20 and not getattr(run_avoidance_fsm, "align_bias_started", False):
+        if elapsed >= 0.20 and not getattr(
+            run_avoidance_fsm, "align_bias_started", False
+        ):
             start_bias_calibration()
             run_avoidance_fsm.align_bias_started = True
 
@@ -1562,7 +1654,9 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
 
     # 4. 제자리 정렬 회전
     if cur_state == AvoidState.AVOID_ALIGN:
-        base_align_deg = getattr(run_avoidance_fsm, "actual_turn_out_deg", TURN_ANGLE_DEG)
+        base_align_deg = getattr(
+            run_avoidance_fsm, "actual_turn_out_deg", TURN_ANGLE_DEG
+        )
         align_target_deg = max(3.0, base_align_deg + ALIGN_ANGLE_OFFSET_DEG)
         run_direct_gyro_turn(
             -avoid_direction.value,
@@ -1608,7 +1702,9 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
         force_stop_avoid()
         if avoid_state_elapsed() >= 0.35:
             angle_after_stop, _, _ = get_gyro_snapshot()
-            start_ang = getattr(run_avoidance_fsm, "recovery_turn_start_angle", angle_after_stop)
+            start_ang = getattr(
+                run_avoidance_fsm, "recovery_turn_start_angle", angle_after_stop
+            )
             actual_turned = abs(angle_after_stop - start_ang)
             run_avoidance_fsm.actual_recovery_turn_deg = (
                 actual_turned if actual_turned >= 2.0 else RECOVERY_TURN_ANGLE_DEG
@@ -1638,7 +1734,9 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
     if cur_state == AvoidState.RECOVERY_DIAGONAL_PAUSE:
         force_stop_avoid()
         elapsed = avoid_state_elapsed()
-        if elapsed >= 0.20 and not getattr(run_avoidance_fsm, "recovery_align_bias_started", False):
+        if elapsed >= 0.20 and not getattr(
+            run_avoidance_fsm, "recovery_align_bias_started", False
+        ):
             start_bias_calibration()
             run_avoidance_fsm.recovery_align_bias_started = True
 
@@ -1669,7 +1767,10 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
 
         if IGNORE_LANE_MODE:
             if avoid_state_elapsed() >= 1.0:
-                print("[복귀 완료] 차선 미사용 테스트 모드 -> LANE_FOLLOWING 복귀", flush=True)
+                print(
+                    "[복귀 완료] 차선 미사용 테스트 모드 -> LANE_FOLLOWING 복귀",
+                    flush=True,
+                )
                 set_avoid_command(BASE_SPEED, None)
                 transition_avoid(AvoidState.LANE_FOLLOWING)
             return
@@ -1678,7 +1779,10 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
             return
 
         if avoid_state_elapsed() >= 5.0:
-            print("[복귀 타임아웃] 정지 상태에서 5초 이상 차선 미인식 -> 주행 정지", flush=True)
+            print(
+                "[복귀 타임아웃] 정지 상태에서 5초 이상 차선 미인식 -> 주행 정지",
+                flush=True,
+            )
             force_stop_avoid()
             stop_ugv_now()
             send_hc12("LANE_LOST")
@@ -1699,6 +1803,12 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
 def control_thread_task():
     global is_running, control_failure
     global lane_lost_printed, align_stable_count, mode
+    global last_hc12_rx_time
+    global hc12_failsafe_triggered
+    global manual_left_speed
+    global manual_right_speed
+    global paused_return_mode
+    global stop_pending
     global return_drive_start_odl, return_drive_start_odr
     global return_accum_distance
 
@@ -1721,6 +1831,49 @@ def control_thread_task():
     try:
         while is_running:
             now = time.monotonic()
+
+            # ============================================================
+            # HC-12 FAIL-SAFE
+            # ============================================================
+
+            with state_lock:
+                failsafe_mode = mode
+
+            if (
+                failsafe_mode
+                in (
+                    "DRIVE",
+                    "MANUAL",
+                    "RETURN_TURN",
+                    "RETURN_ALIGN",
+                    "RETURN_DRIVE",
+                )
+                and now - last_hc12_rx_time > HC12_FAILSAFE_TIMEOUT_S
+            ):
+
+                if not hc12_failsafe_triggered:
+
+                    hc12_failsafe_triggered = True
+
+                    with state_lock:
+                        mode = "IDLE"
+
+                        manual_left_speed = 0.0
+                        manual_right_speed = 0.0
+
+                        stop_pending = False
+                        paused_return_mode = None
+
+                    reset_avoidance_fsm()
+                    stop_ugv_now()
+
+                    print(
+                        "[FAIL-SAFE] HC-12 통신 끊김 -> UGV 즉시 정지",
+                        flush=True,
+                    )
+
+                time.sleep(CONTROL_PERIOD_S)
+                continue
 
             with state_lock:
                 current_mode = mode
@@ -1746,7 +1899,10 @@ def control_thread_task():
                 last_mode = current_mode
 
             # 회피 회전 중 자이로 워치독 감시
-            if current_mode in ("DRIVE", "RETURN_DRIVE") and cur_avoid_state != AvoidState.LANE_FOLLOWING:
+            if (
+                current_mode in ("DRIVE", "RETURN_DRIVE")
+                and cur_avoid_state != AvoidState.LANE_FOLLOWING
+            ):
                 reason = turn_watchdog_reason(now)
                 if reason:
                     latch_safety_fault(reason)
@@ -1793,7 +1949,9 @@ def control_thread_task():
             # ============================================================
             elif current_mode == "RETURN_TURN":
                 with state_lock:
-                    remaining_deg = max(0.0, RETURN_TURN_TARGET_DEG - return_turn_accum_deg)
+                    remaining_deg = max(
+                        0.0, RETURN_TURN_TARGET_DEG - return_turn_accum_deg
+                    )
 
                 if remaining_deg <= TURN_SLOW_REMAIN_DEG:
                     target_left = -0.04
@@ -1849,7 +2007,9 @@ def control_thread_task():
                 else:
                     align_stable_count = 0
                     if not lane_lost_printed:
-                        print("[RETURN WAIT] 정지 상태에서 차선 인식 대기...", flush=True)
+                        print(
+                            "[RETURN WAIT] 정지 상태에서 차선 인식 대기...", flush=True
+                        )
                         lane_lost_printed = True
 
             # ============================================================
@@ -2003,7 +2163,11 @@ def main():
             ultrasonic = create_ultrasonic_reader()
             print("[알림] 초음파 아두이노 연결:", ULTRASONIC_PORT, flush=True)
         except Exception as e:
-            print("[경고] 초음파 센서 연결 실패 (장애물 회피 비활성 상태로 진행):", e, flush=True)
+            print(
+                "[경고] 초음파 센서 연결 실패 (장애물 회피 비활성 상태로 진행):",
+                e,
+                flush=True,
+            )
             ultrasonic = None
 
         time.sleep(0.3)
@@ -2020,7 +2184,10 @@ def main():
             or (time.monotonic() - stamp_init) > IMU_STALE_TIMEOUT_S
             or sample_cnt < 5
         ):
-            print("[경고] 초기 자이로(gz) 패킷 수신 부족 - 회피 회전 시 재확인됩니다.", flush=True)
+            print(
+                "[경고] 초기 자이로(gz) 패킷 수신 부족 - 회피 회전 시 재확인됩니다.",
+                flush=True,
+            )
         else:
             print(
                 f"[자이로 연결 완료] 초기 bias = {init_bias:.2f} ({sample_cnt}샘플), 시작 각도 = {angle_init:.2f} deg",
@@ -2093,13 +2260,14 @@ def main():
                 cur_mode in ("IDLE", "MANUAL", "RETURN_ALIGN")
                 or (
                     cur_mode in ("DRIVE", "RETURN_DRIVE")
-                    and cur_avoid in (AvoidState.LANE_FOLLOWING, AvoidState.RECOVERY_LANE_WAIT)
+                    and cur_avoid
+                    in (AvoidState.LANE_FOLLOWING, AvoidState.RECOVERY_LANE_WAIT)
                 )
             )
 
             if need_lane:
-                error, result_image, is_detected, pair, raw_edges, lane_edges_img = process_lane_frame(
-                    frame, lane_tracker, frame_time
+                error, result_image, is_detected, pair, raw_edges, lane_edges_img = (
+                    process_lane_frame(frame, lane_tracker, frame_time)
                 )
             else:
                 error, is_detected, pair = 0.0, False, None
