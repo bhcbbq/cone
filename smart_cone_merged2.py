@@ -65,7 +65,7 @@ UGV_BAUD = 115200
 
 HC12_PORT = "/dev/ttyTHS1"
 HC12_BAUD = 115200
-HC12_FAILSAFE_TIMEOUT_S = 2.0
+HC12_FAILSAFE_TIMEOUT_S = 1.0  # heartbeat 0.5s 기준: 1초 미수신 시 fail-safe
 
 ULTRASONIC_PORT = "/dev/ttyUSB0"  # 초음파 센서 아두이노
 ULTRASONIC_BAUD = 115200
@@ -74,7 +74,7 @@ LAMP_PORT = "/dev/ttyUSB1"  # 램프 제어 아두이노 (초음파 포트와 �
 LAMP_BAUD = 115200
 
 # --- 주행 속도 설정 ---
-BASE_SPEED = 0.25  # 자율 차선추종 기본 속도 (m/s)
+BASE_SPEED = 0.3  # 자율 차선추종 기본 속도 (m/s)
 AVOID_SPEED = 0.15  # 장애물 회피 대각선 전진 속도 (m/s)
 PASS_SPEED = 0.40  # 장애물 직진 통과 및 복귀 대각선 속도 (m/s)
 
@@ -174,6 +174,9 @@ control_failure = None
 
 last_hc12_rx_time = time.monotonic()
 hc12_failsafe_triggered = False
+failsafe_resume_mode = None
+failsafe_heartbeat_count = 0
+FAILSAFE_RESUME_HEARTBEATS = 3
 
 # 시리얼 및 장치 핸들
 ugv_serial = None
@@ -581,6 +584,10 @@ def hc12_thread_task():
 
     global last_hc12_rx_time
     global hc12_failsafe_triggered
+    global failsafe_resume_mode
+    global failsafe_heartbeat_count
+    global avoid_state_enter_time
+    global turn_context
 
     global start_odl
     global start_odr
@@ -625,11 +632,183 @@ def hc12_thread_task():
 
                     # HC-12에서 정상 데이터가 들어온 시각 갱신
                     last_hc12_rx_time = time.monotonic()
-                    hc12_failsafe_triggered = False
 
-                    # 앱에서 주기적으로 보내는 연결 확인 신호
+                    # ==================================================
+                    # HEARTBEAT / FAIL-SAFE 자동 복귀
+                    # ==================================================
                     if cmd == "HEARTBEAT":
+                        if hc12_failsafe_triggered:
+                            failsafe_heartbeat_count += 1
+
+                            print(
+                                "[FAIL-SAFE 복구]",
+                                f"HEARTBEAT {failsafe_heartbeat_count}/{FAILSAFE_RESUME_HEARTBEATS}",
+                                flush=True,
+                            )
+
+                            if failsafe_heartbeat_count >= FAILSAFE_RESUME_HEARTBEATS:
+                                resume_mode = failsafe_resume_mode
+                                resume_now = time.monotonic()
+                                recovery_status = None
+                                arrived_distance = None
+
+                                # 회피 회전 중이었다면 끊겨 있던 시간을 watchdog에 포함하지 않음
+                                gyro_angle, _, gyro_seq = get_gyro_snapshot()
+
+                                with state_lock:
+                                    # --------------------------------------------------
+                                    # 통신이 끊긴 동안 관성으로 이미 목표거리까지
+                                    # 도달했다면 다시 출발하지 않고 즉시 완료 처리
+                                    # --------------------------------------------------
+                                    if (
+                                        resume_mode == "DRIVE"
+                                        and target_distance_m is not None
+                                        and drive_segment_distance >= target_distance_m
+                                    ):
+                                        arrived_distance = drive_segment_distance
+                                        mode = "IDLE"
+                                        stop_pending = False
+                                        mission_outbound_total += arrived_distance
+                                        return_drive_distance = mission_outbound_total
+                                        drive_segment_distance = 0.0
+                                        paused_mission = False
+                                        target_distance_m = None
+                                        recovery_status = "ARRIVED"
+
+                                    elif (
+                                        resume_mode == "RETURN_DRIVE"
+                                        and return_drive_distance > 0
+                                        and return_accum_distance
+                                        >= return_drive_distance
+                                    ):
+                                        mode = "IDLE"
+                                        start_odl = None
+                                        start_odr = None
+                                        drive_segment_distance = 0.0
+                                        return_accum_distance = 0.0
+                                        stop_pending = False
+                                        paused_mission = False
+                                        mission_outbound_total = 0.0
+                                        return_drive_distance = 0.0
+                                        target_distance_m = None
+                                        return_drive_start_odl = None
+                                        return_drive_start_odr = None
+                                        paused_return_mode = None
+                                        align_stable_count = 0
+                                        recovery_status = "RETURNED"
+
+                                    elif resume_mode in (
+                                        "DRIVE",
+                                        "RETURN_TURN",
+                                        "RETURN_ALIGN",
+                                        "RETURN_DRIVE",
+                                    ):
+                                        mode = resume_mode
+
+                                        # RETURN 180도 회전 재개 시 정지 중 yaw 변화는
+                                        # 누적하지 않도록 기준만 현재 yaw로 다시 맞춤
+                                        if (
+                                            resume_mode == "RETURN_TURN"
+                                            and current_yaw is not None
+                                        ):
+                                            return_turn_last_yaw = current_yaw
+
+                                        # 장애물 회피 FSM pause/timeout 시간은
+                                        # 재개 시점부터 다시 계산
+                                        avoid_state_enter_time = resume_now
+
+                                        if turn_context is not None:
+                                            turn_context["started"] = resume_now
+                                            turn_context["last_motion"] = resume_now
+                                            turn_context["last_angle"] = gyro_angle
+                                            turn_context["last_seq"] = gyro_seq
+
+                                        recovery_status = (
+                                            "DRIVING"
+                                            if resume_mode == "DRIVE"
+                                            else "RETURNING"
+                                        )
+                                    else:
+                                        # MANUAL 등은 자동 재개하지 않음
+                                        mode = "IDLE"
+                                        recovery_status = "STOPPED"
+
+                                    failsafe_resume_mode = None
+
+                                hc12_failsafe_triggered = False
+                                failsafe_heartbeat_count = 0
+
+                                if recovery_status == "ARRIVED":
+                                    stop_ugv_now()
+                                    reset_avoidance_fsm()
+                                    set_lamp(True)
+                                    if arrived_distance is not None:
+                                        send_hc12(f"DISTANCE:{arrived_distance:.2f}")
+                                    send_hc12("ARRIVED")
+                                    print(
+                                        "[FAIL-SAFE 복구] 끊긴 동안 목표거리 도달 -> ARRIVED",
+                                        flush=True,
+                                    )
+
+                                elif recovery_status == "RETURNED":
+                                    stop_ugv_now()
+                                    reset_avoidance_fsm()
+                                    send_hc12("RETURNED")
+                                    print(
+                                        "[FAIL-SAFE 복구] 끊긴 동안 복귀거리 도달 -> RETURNED",
+                                        flush=True,
+                                    )
+
+                                elif recovery_status == "DRIVING":
+                                    # 앱 재연결 후 버튼 상태를 STOP(주행 중)으로 복원
+                                    send_hc12("DRIVING")
+                                    print(
+                                        "[FAIL-SAFE 복구] 통신 정상 -> DRIVE 자동 재개 / DRIVING 재전송",
+                                        flush=True,
+                                    )
+
+                                elif recovery_status == "RETURNING":
+                                    # 앱 재연결 후 복귀 상태 동기화
+                                    send_hc12("RETURNING")
+                                    print(
+                                        "[FAIL-SAFE 복구] 통신 정상 ->",
+                                        resume_mode,
+                                        "자동 재개 / RETURNING 재전송",
+                                        flush=True,
+                                    )
+
+                                else:
+                                    send_hc12("STOPPED")
+                                    print(
+                                        "[FAIL-SAFE 복구] 통신 정상 -> IDLE 유지",
+                                        flush=True,
+                                    )
+                        else:
+                            failsafe_heartbeat_count = 0
+
                         continue
+
+                    # 사용자가 직접 새 제어 명령을 보내면 자동복귀 대기를 취소하고
+                    # 새 명령을 우선 처리
+                    if hc12_failsafe_triggered and (
+                        cmd
+                        in (
+                            "STOP",
+                            "EMERGENCY_STOP",
+                            "START",
+                            "RETURN",
+                            "RESUME_RETURN",
+                            "RESET_DISTANCE",
+                        )
+                        or cmd.startswith("MANUAL:")
+                    ):
+                        hc12_failsafe_triggered = False
+                        failsafe_heartbeat_count = 0
+                        failsafe_resume_mode = None
+                        print(
+                            "[FAIL-SAFE] 사용자 명령 수신 -> 자동복귀 대기 취소",
+                            flush=True,
+                        )
 
                     print("[HC12 RX]", cmd, flush=True)
 
@@ -963,6 +1142,7 @@ def ugv_receive_thread_task():
     global current_yaw, return_turn_last_yaw, return_turn_accum_deg, return_turn_direction
     global tipped_notified
     global shared_gyro_angle, shared_gyro_time, shared_gyro_seq
+    global hc12_failsafe_triggered, failsafe_resume_mode, failsafe_heartbeat_count
 
     print(
         "[알림] 통합 UGV 수신 스레드 시작 (T:1001 자이로 + T:2100/2102 오도메트리)",
@@ -1144,6 +1324,20 @@ def ugv_receive_thread_task():
                             effective_step_m = raw_step_m * dist_scale
                         else:
                             effective_step_m = 0.0
+
+                        # ========================================================
+                        # FAIL-SAFE 정지 중 관성 거리 누적
+                        # - mode는 안전을 위해 IDLE이지만, 끊기기 직전 DRIVE/RETURN_DRIVE
+                        #   상태를 failsafe_resume_mode에 보존하고 있음
+                        # - 모터 STOP 명령 후 실제 바퀴가 완전히 멈출 때까지 굴러간
+                        #   엔코더 거리도 목표거리 계산에서 빠지지 않도록 계속 누적
+                        # ========================================================
+                        if current_mode == "IDLE" and hc12_failsafe_triggered:
+                            if failsafe_resume_mode == "DRIVE":
+                                drive_segment_distance += effective_step_m
+
+                            elif failsafe_resume_mode == "RETURN_DRIVE":
+                                return_accum_distance += effective_step_m
 
                         # 일반 DRIVE / STOP 거리 계산 (상태별 실시간 누적)
                         if current_mode in ("DRIVE", "IDLE"):
@@ -1805,6 +1999,8 @@ def control_thread_task():
     global lane_lost_printed, align_stable_count, mode
     global last_hc12_rx_time
     global hc12_failsafe_triggered
+    global failsafe_resume_mode
+    global failsafe_heartbeat_count
     global manual_left_speed
     global manual_right_speed
     global paused_return_mode
@@ -1854,23 +2050,43 @@ def control_thread_task():
                 if not hc12_failsafe_triggered:
 
                     hc12_failsafe_triggered = True
+                    failsafe_heartbeat_count = 0
 
                     with state_lock:
+                        # 자동 재개 대상은 자율주행/복귀만.
+                        # MANUAL은 끊기면 정지 후 자동 재개하지 않음.
+                        if mode in (
+                            "DRIVE",
+                            "RETURN_TURN",
+                            "RETURN_ALIGN",
+                            "RETURN_DRIVE",
+                        ):
+                            failsafe_resume_mode = mode
+                        else:
+                            failsafe_resume_mode = None
+
                         mode = "IDLE"
 
                         manual_left_speed = 0.0
                         manual_right_speed = 0.0
 
                         stop_pending = False
-                        paused_return_mode = None
 
-                    reset_avoidance_fsm()
+                    # 자동 재개를 위해 거리/FSM/복귀 진행상태는 초기화하지 않음
                     stop_ugv_now()
 
-                    print(
-                        "[FAIL-SAFE] HC-12 통신 끊김 -> UGV 즉시 정지",
-                        flush=True,
-                    )
+                    if failsafe_resume_mode is not None:
+                        print(
+                            "[FAIL-SAFE] HC-12 통신 끊김 -> UGV 정지 /",
+                            failsafe_resume_mode,
+                            "상태 저장 / 재연결 대기",
+                            flush=True,
+                        )
+                    else:
+                        print(
+                            "[FAIL-SAFE] HC-12 통신 끊김 -> UGV 정지 / 자동 재개 없음",
+                            flush=True,
+                        )
 
                 time.sleep(CONTROL_PERIOD_S)
                 continue
