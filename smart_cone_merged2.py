@@ -1872,7 +1872,7 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
     # 5. 직진 통과
     if cur_state == AvoidState.AVOID_FORWARD:
         set_avoid_command(PASS_SPEED, 0.0)
-        min_pass_time = 1.0 / PASS_SPEED
+        min_pass_time = 0.8 / PASS_SPEED
         if avoid_state_elapsed() >= min_pass_time:
             force_stop_avoid()
             angle_now, _, _ = get_gyro_snapshot()
