@@ -4,9 +4,10 @@
 # 2. 출발 시 및 정지 대기 구간(AVOID_START_PAUSE, AVOID_DIAGONAL_PAUSE)마다 정지 영점(gyro_bias) 자동 재보정
 # 3. AVOID_TURN_OUT 후 정지 완료 시점의 실제 회전각(제동 관성 포함)을 측정해 AVOID_ALIGN에서 동일 각도만큼 역회전
 # 4. 실내(무차선) 장애물 회피 단독 테스트를 위한 IGNORE_LANE_MODE 포함
-# 5. 장애물 회피 구간(AVOID_DIAGONAL, AVOID_FORWARD, RECOVERY_DIAGONAL)을
-#    시간 기반에서 UGV02 내장 엔코더("T":2100 odl/odr) 기반 거리 측정으로 변경
-# 6. 정면 초음파 미감지 + 좌/우측 초음파 감지 시 측면 충돌 방지를 위한 소폭 회피(SIDE AVOID) 추가
+# 5. 장애물 회피 이동 구간(AVOID_DIAGONAL, AVOID_FORWARD, RECOVERY_DIAGONAL)을
+#    엔코더 미사용 시간 기반(목표 거리 / 속도)으로 제어
+# 6. 장애물이 대각선에 있어 전면 초음파 + 좌/우측 초음파(<= 40cm)가 동시 감지되거나
+#    좌/우측 초음파만 감지될 때 반대쪽 소폭 회피(SIDE 프로파일) 우선 적용
 import cv2
 import time
 import threading
@@ -34,23 +35,23 @@ IGNORE_LANE_MODE = False
 GYRO_LSB_PER_DEG = 16.4          # 16비트 자이로(±2000 deg/s) 표준 계수 (실측 90도 기준 ~16.4~16.87)
 GYRO_SIGN = 1.0                 # 왼쪽 회전 시 + 증가면 1.0, 반대면 -1.0
 
-TURN_ANGLE_DEG = 20.0           # 정면 감지 시 회피 회전 목표 각도 (도)
-ALIGN_ANGLE_OFFSET_DEG = 5.0    # 정렬 회전 미세 보정 각도 (덜 돌면 +1.5, 더 돌면 -1.5)
-RECOVERY_TURN_ANGLE_DEG = 8.0   # 정면 감지 시 복귀 회전 목표 각도 (도)
+TURN_ANGLE_DEG = 30.0           # 정면 단독 감지 시 회피 회전 목표 각도 (도)
+ALIGN_ANGLE_OFFSET_DEG = 0.0    # 정렬 회전 미세 보정 각도 (덜 돌면 +1.5, 더 돌면 -1.5)
+RECOVERY_TURN_ANGLE_DEG = 8.0   # 정면 단독 감지 시 복귀 회전 목표 각도 (도)
 TURN_TOLERANCE_DEG = 1.5        # 회전 목표 허용 오차 (도)
 
-# 측면(좌/우측) 초음파만 감지될 때의 소폭 회피 회전 각도 (정면 회피보다 작게 설정)
+# 정면+측면 또는 측면 단독 감지 시 소폭 회피 회전 각도 (정면 회피보다 작게 설정)
 SIDE_TURN_ANGLE_DEG = 12.0          # 측면 감지 시 회피 회전 목표 각도 (도)
 SIDE_RECOVERY_TURN_ANGLE_DEG = 6.0  # 측면 감지 시 복귀 회전 목표 각도 (도)
 
 # 기본 회피/복귀 제자리 회전 속도
-DIRECT_TURN_SPEED = 0.15        # 기본 제자리 회전 바퀴 속도
-DIRECT_TURN_SLOW_SPEED = 0.11   # 목표각 근접 시 감속 바퀴 속도
-DIRECT_TURN_SLOW_REMAIN_DEG = 25.0
+DIRECT_TURN_SPEED = 0.2        # 기본 제자리 회전 바퀴 속도
+DIRECT_TURN_SLOW_SPEED = 0.14   # 목표각 근접 시 감속 바퀴 속도
+DIRECT_TURN_SLOW_REMAIN_DEG = 8
 
 # 정렬 회전(AVOID_ALIGN) 전용 속도 (고마찰 바닥에서도 멈칫거리지 않는 저속)
-ALIGN_TURN_SPEED = 0.105        # 정렬 회전 시작 바퀴 속도
-ALIGN_TURN_SLOW_SPEED = 0.080   # 정렬 목표각 근접 시 감속 바퀴 속도
+ALIGN_TURN_SPEED = 0.2        # 정렬 회전 시작 바퀴 속도
+ALIGN_TURN_SLOW_SPEED = 0.12   # 정렬 목표각 근접 시 감속 바퀴 속도
 
 TURN_TIMEOUT_S = 8.0
 IMU_STALE_TIMEOUT_S = 0.35
@@ -58,19 +59,17 @@ IMU_NO_MOTION_TIMEOUT_S = 3.0
 IMU_MIN_MOTION_DEG = 1.0
 IMU_MAX_STEP_DEG = 45.0
 
-# 엔코더 기반 회피 직진/대각선 이동 목표 거리 (m)
-AVOID_DIAGONAL_DIST_M = 0.60    # 3. 정면 감지 시 대각선 전진 목표 거리 (60cm)
-AVOID_FORWARD_DIST_M = 1.00     # 5. 정면 감지 시 직진 통과 목표 거리 (1m)
-RECOVERY_DIAGONAL_DIST_M = 0.60 # 6-2. 정면 감지 시 복귀 대각선 전진 목표 거리 (60cm)
+# 시간 기반 회피 직진/대각선 이동 목표 거리 (m, 실행 시 거리/속도로 시간 환산)
+AVOID_DIAGONAL_DIST_M = 0.40    # 3. 정면 단독 감지 시 대각선 전진 목표 거리 (60cm)
+AVOID_FORWARD_DIST_M = 1.00     # 5. 정면 단독 감지 시 직진 통과 목표 거리 (1m)
+RECOVERY_DIAGONAL_DIST_M = 0.60 # 6-2. 정면 단독 감지 시 복귀 대각선 전진 목표 거리 (60cm)
 
-# 측면(좌/우측) 초음파만 감지될 때의 소폭 회피 이동 거리 (m)
-SIDE_AVOID_DIAGONAL_DIST_M = 0.50    # 측면 감지 시 대각선 전진 목표 거리 (35cm)
-SIDE_AVOID_FORWARD_DIST_M = 0.70     # 측면 감지 시 직진 통과 목표 거리 (70cm)
-SIDE_RECOVERY_DIAGONAL_DIST_M = 0.2 # 측면 감지 시 복귀 대각선 전진 목표 거리 (35cm)
-ODOM_STALE_TIMEOUT_S = 1.0
+# 정면+측면 또는 측면 단독 감지 시 소폭 회피 이동 목표 거리 (m, 거리/속도로 시간 환산)
+SIDE_AVOID_DIAGONAL_DIST_M = 0.30     # 측면 감지 시 대각선 전진 목표 거리 (50cm)
+SIDE_AVOID_FORWARD_DIST_M = 0.70      # 측면 감지 시 직진 통과 목표 거리 (70cm)
+SIDE_RECOVERY_DIAGONAL_DIST_M = 0.20              # 측면 감지 시 복귀 대각선 전진 목표 거리 (20cm)
 
 imu_lock = threading.Lock()
-odom_lock = threading.Lock()
 ugv_write_lock = threading.Lock()
 
 shared_gyro_angle = 0.0         # 자이로 gz 적분 누적 각도 (도, 왼쪽 +, 오른쪽 -)
@@ -80,10 +79,6 @@ gyro_bias = 0.0
 bias_collecting = False
 bias_samples = []
 
-shared_odl = None               # UGV02 내장 왼쪽 바퀴 엔코더 누적 거리 (cm)
-shared_odr = None               # UGV02 내장 오른쪽 바퀴 엔코더 누적 거리 (cm)
-shared_odom_time = None
-
 turn_context = None
 safety_fault = None
 
@@ -91,11 +86,6 @@ safety_fault = None
 def get_gyro_snapshot():
     with imu_lock:
         return shared_gyro_angle, shared_gyro_time, shared_gyro_seq
-
-
-def get_odom_snapshot():
-    with odom_lock:
-        return shared_odl, shared_odr, shared_odom_time
 
 
 def start_bias_calibration():
@@ -133,12 +123,10 @@ def send_raw_ugv(ugv_serial, message):
 
 def ugv_imu_read_task(ugv_serial):
     """
-    UGV02의 "T":1001 시리얼 패킷에서 자이로 Z축 각속도(gz)를 시간순으로 적분하고,
-    "T":2100 시리얼 패킷에서 내장 엔코더 누적 거리(odl, odr; 단위 cm)를 갱신.
-    (지자기 간섭을 받는 "T":2100의 yaw 패킷은 사용하지 않음)
+    UGV02의 "T":1001 시리얼 패킷에서 자이로 Z축 각속도(gz)를 시간순으로 적분.
+    (지자기 간섭을 받는 "T":2100의 yaw 및 엔코더 패킷은 사용하지 않음)
     """
     global shared_gyro_angle, shared_gyro_time, shared_gyro_seq
-    global shared_odl, shared_odr, shared_odom_time
     buffer = ""
     last_gz_time = None
 
@@ -153,7 +141,7 @@ def ugv_imu_read_task(ugv_serial):
                 # 적분 누락 방지를 위해 도착한 모든 패킷을 시간순(정방향)으로 처리
                 for line in lines[:-1]:
                     line = line.strip()
-                    if not line:
+                    if not line or '"gz"' not in line:
                         continue
                     try:
                         packet = json.loads(line)
@@ -176,16 +164,6 @@ def ugv_imu_read_task(ugv_serial):
                                     last_gz_time = now
                                     shared_gyro_time = now
                                     shared_gyro_seq += 1
-
-                        if "odl" in packet and "odr" in packet:
-                            odl = float(packet["odl"])
-                            odr = float(packet["odr"])
-                            if math.isfinite(odl) and math.isfinite(odr):
-                                now_odom = time.monotonic()
-                                with odom_lock:
-                                    shared_odl = odl
-                                    shared_odr = odr
-                                    shared_odom_time = now_odom
                     except (ValueError, TypeError, OverflowError):
                         continue
         except Exception:
@@ -323,8 +301,8 @@ BASE_SPEED = 0.25             # m/s (주행 기본 속도)
 AVOID_SPEED = 0.15            # m/s (대각선 회피 속도)
 PASS_SPEED = 0.40             # m/s (직진 통과 및 복귀 대각선 속도)
 
-FRONT_STOP_CM = 70.0
-SIDE_STOP_CM = 35.0             # 정면 미감지 시 좌/우측 초음파 장애물 감지 임계 거리 (cm)
+FRONT_STOP_CM = 70.0          # 정면 초음파 장애물 감지 임계 거리 (cm)
+SIDE_STOP_CM = 40.0           # 좌/우측 초음파 소폭 회피 감지 임계 거리 (cm, 정면 동시 감지 포함)
 
 CONTROL_PERIOD_S = 0.02
 NO_OBSTACLE = -1.0
@@ -352,7 +330,7 @@ class State(Enum):
     AVOID_FORWARD = auto()
     RECOVERY_TURN_IN = auto()
     RECOVERY_TURN_PAUSE = auto()       # 복귀 회전 후 실제 회전각 확정
-    RECOVERY_DIAGONAL = auto()         # 60cm 대각선 전진
+    RECOVERY_DIAGONAL = auto()         # 시간 기반 복귀 대각선 전진
     RECOVERY_DIAGONAL_PAUSE = auto()   # 대각선 전진 후 정지 및 영점 보정
     RECOVERY_ALIGN = auto()            # 정면 정렬 회전
     RECOVERY_LANE_WAIT = auto()        # 정지 상태에서 차선 인식 대기 (5초 타임아웃 종료)
@@ -419,27 +397,6 @@ def transition(new_state):
 
 def state_elapsed():
     return time.monotonic() - state_enter_time
-
-
-def measure_encoder_segment_m(start_odom, context_label):
-    """
-    현재 UGV02 내장 엔코더(odl, odr; 단위 cm)와 시작 시점 엔코더(start_odom)의 차이로
-    직진 이동 거리(m)를 계산. 수신 지연/끊김 시 안전 정지 처리.
-    """
-    odl, odr, stamp = get_odom_snapshot()
-    now = time.monotonic()
-    if odl is None or odr is None or stamp is None or (now - stamp) > ODOM_STALE_TIMEOUT_S:
-        latch_safety_fault(f"{context_label} 중 엔코더(T:2100) 응답 없음")
-        return None, start_odom
-
-    if start_odom is None:
-        start_odom = (odl, odr)
-
-    start_odl, start_odr = start_odom
-    delta_l = odl - start_odl
-    delta_r = odr - start_odr
-    traveled_m = ((delta_l + delta_r) / 2.0) / 100.0
-    return traveled_m, start_odom
 
 
 # ============================================================
@@ -724,7 +681,7 @@ def check_recovery_lane_detection(is_detected):
 
 
 def set_avoid_profile(is_side_avoid):
-    """정면 감지(일반 회피) vs 측면 감지(소폭 회피)에 따른 목표 회전각 및 이동 거리 설정"""
+    """정면 단독 감지(FRONT) vs 정면+측면/측면 감지(SIDE 소폭 회피) 목표 회전각 및 이동 거리 설정"""
     if is_side_avoid:
         run_fsm.avoid_mode_label = "SIDE"
         run_fsm.target_turn_out_deg = SIDE_TURN_ANGLE_DEG
@@ -755,13 +712,52 @@ def run_fsm(is_detected, frame, pair, left_d, front_d, right_d):
         is_left_close = 0.0 < left_d <= SIDE_STOP_CM
         is_right_close = 0.0 < right_d <= SIDE_STOP_CM
         is_side_raw = is_left_close or is_right_close
-        # 정면 초음파에 장애물이 인식되지 않을 때 AND 좌측 또는 우측 초음파에 장애물이 식별될 때
-        is_side_close = (not is_front_close) and (
-            is_side_raw or (side_obstacle_count > 0 and left_d < 0 and right_d < 0)
+        # 정면 감지 여부와 무관하게 좌/우측 초음파가 40cm 이하로 감지되면 소폭 회피 우선 적용
+        is_side_close = is_side_raw or (
+            side_obstacle_count > 0 and left_d < 0 and right_d < 0
         )
 
+        # (A) 전면+측면 동시 감지(대각선 장애물) 또는 측면 단독 감지 -> 반대쪽으로 소폭 회피 (SIDE)
+        if is_side_close:
+            if is_left_close and not is_right_close:
+                run_fsm.last_side_avoid_dir = AvoidDirection.RIGHT
+            elif is_right_close and not is_left_close:
+                run_fsm.last_side_avoid_dir = AvoidDirection.LEFT
+            elif is_left_close and is_right_close:
+                if left_d > right_d:
+                    run_fsm.last_side_avoid_dir = AvoidDirection.LEFT
+                elif right_d > left_d:
+                    run_fsm.last_side_avoid_dir = AvoidDirection.RIGHT
+                else:
+                    run_fsm.last_side_avoid_dir = get_obstacle_direction_by_contour(frame, pair)
+
+            front_obstacle_count = 0
+            side_obstacle_count += 1
+            force_stop()
+
+            if side_obstacle_count >= 2:
+                side_obstacle_count = 0
+                front_obstacle_count = 0
+                force_stop()
+
+                avoid_direction = getattr(run_fsm, "last_side_avoid_dir", AvoidDirection.LEFT)
+                set_avoid_profile(is_side_avoid=True)
+                run_fsm.bias_started = False
+                trigger_tag = "FRONT+SIDE" if is_front_close else "SIDE"
+                print(
+                    f"\n[OBSTACLE DETECTED - {trigger_tag}] F: {front_d:.1f}cm, "
+                    f"L: {left_d:.1f}cm, R: {right_d:.1f}cm -> Small Avoid Dir: {avoid_direction.name}",
+                    flush=True,
+                )
+                transition(State.AVOID_START_PAUSE)
+                return
+            return
+
+        if side_obstacle_count > 0:
+            side_obstacle_count -= 1
+
+        # (B) 좌/우측 미감지 + 정면 단독 감지 -> 일반 정면 회피 (FRONT)
         if is_front_close:
-            side_obstacle_count = 0
             front_obstacle_count += 1
             force_stop()
 
@@ -793,42 +789,6 @@ def run_fsm(is_detected, frame, pair, left_d, front_d, right_d):
         if front_obstacle_count > 0:
             front_obstacle_count -= 1
 
-        if is_side_close:
-            if is_left_close and not is_right_close:
-                run_fsm.last_side_avoid_dir = AvoidDirection.RIGHT
-            elif is_right_close and not is_left_close:
-                run_fsm.last_side_avoid_dir = AvoidDirection.LEFT
-            elif is_left_close and is_right_close:
-                if left_d > right_d:
-                    run_fsm.last_side_avoid_dir = AvoidDirection.LEFT
-                elif right_d > left_d:
-                    run_fsm.last_side_avoid_dir = AvoidDirection.RIGHT
-                else:
-                    run_fsm.last_side_avoid_dir = get_obstacle_direction_by_contour(frame, pair)
-
-            side_obstacle_count += 1
-            force_stop()
-
-            if side_obstacle_count >= 2:
-                side_obstacle_count = 0
-                front_obstacle_count = 0
-                force_stop()
-
-                avoid_direction = getattr(run_fsm, "last_side_avoid_dir", AvoidDirection.LEFT)
-                set_avoid_profile(is_side_avoid=True)
-                run_fsm.bias_started = False
-                print(
-                    f"\n[OBSTACLE DETECTED - SIDE] L: {left_d:.1f}cm, R: {right_d:.1f}cm "
-                    f"(Front: {front_d:.1f}cm) -> Small Avoid Dir: {avoid_direction.name}",
-                    flush=True,
-                )
-                transition(State.AVOID_START_PAUSE)
-                return
-            return
-
-        if side_obstacle_count > 0:
-            side_obstacle_count -= 1
-
         if front_obstacle_count == 0 and side_obstacle_count == 0:
             set_command(BASE_SPEED, None)
         return
@@ -849,8 +809,9 @@ def run_fsm(is_detected, frame, pair, left_d, front_d, right_d):
                 latch_safety_fault("회피 시작 전 자이로 응답 없음")
                 return
             run_fsm.turn_out_start_angle = angle_now
+            profile_label = getattr(run_fsm, "avoid_mode_label", "FRONT")
             print(
-                f"[회피 회전 준비] GyroAngle={angle_now:.2f} deg, bias={new_bias:.2f} ({n_samples}샘플)",
+                f"[회피 회전 준비 - {profile_label}] GyroAngle={angle_now:.2f} deg, bias={new_bias:.2f} ({n_samples}샘플)",
                 flush=True,
             )
             reset_turn()
@@ -876,10 +837,6 @@ def run_fsm(is_detected, frame, pair, left_d, front_d, right_d):
             actual_turned = abs(angle_after_stop - start_ang)
             target_turn_deg = getattr(run_fsm, "target_turn_out_deg", TURN_ANGLE_DEG)
             run_fsm.actual_turn_out_deg = actual_turned if actual_turned >= 3.0 else target_turn_deg
-            odl_now, odr_now, _ = get_odom_snapshot()
-            run_fsm.avoid_diag_start_odom = (
-                (odl_now, odr_now) if (odl_now is not None and odr_now is not None) else None
-            )
             print(
                 f"[회피 정지 완료] 실제 회전각(관성 포함) = {run_fsm.actual_turn_out_deg:.2f} deg",
                 flush=True,
@@ -887,22 +844,15 @@ def run_fsm(is_detected, frame, pair, left_d, front_d, right_d):
             transition(State.AVOID_DIAGONAL)
         return
 
-    # 3. 대각선 전진 (UGV02 내장 엔코더 기준 목표 거리 이동)
+    # 3. 대각선 전진 (시간 기반 이동)
     if state == State.AVOID_DIAGONAL:
-        traveled_m, start_odom = measure_encoder_segment_m(
-            getattr(run_fsm, "avoid_diag_start_odom", None),
-            "대각선 전진",
-        )
-        run_fsm.avoid_diag_start_odom = start_odom
-        if traveled_m is None:
-            return
-
         target_diag_m = getattr(run_fsm, "target_avoid_diag_m", AVOID_DIAGONAL_DIST_M)
-        if traveled_m >= target_diag_m:
+        diag_time = target_diag_m / AVOID_SPEED
+        if state_elapsed() >= diag_time:
             force_stop()
             run_fsm.align_bias_started = False
             print(
-                f"[대각선 전진 종료] 엔코더 이동거리={traveled_m:.3f}m (목표={target_diag_m:.2f}m) -> 정지 후 정렬 회전 준비",
+                f"[대각선 전진 종료] 경과시간={diag_time:.2f}s (목표={target_diag_m:.2f}m) -> 정지 후 정렬 회전 준비",
                 flush=True,
             )
             transition(State.AVOID_DIAGONAL_PAUSE)
@@ -945,31 +895,20 @@ def run_fsm(is_detected, frame, pair, left_d, front_d, right_d):
     if state == State.AVOID_ALIGN_PAUSE:
         force_stop()
         if state_elapsed() >= 0.6:
-            odl_now, odr_now, _ = get_odom_snapshot()
-            run_fsm.avoid_forward_start_odom = (
-                (odl_now, odr_now) if (odl_now is not None and odr_now is not None) else None
-            )
             print("[정렬 딜레이 완료] 직진 통과 시작", flush=True)
             transition(State.AVOID_FORWARD)
         return
 
-    # 5. 직진 통과 (UGV02 내장 엔코더 기준 목표 거리 이동)
+    # 5. 직진 통과 (시간 기반 이동)
     if state == State.AVOID_FORWARD:
-        traveled_m, start_odom = measure_encoder_segment_m(
-            getattr(run_fsm, "avoid_forward_start_odom", None),
-            "직진 통과",
-        )
-        run_fsm.avoid_forward_start_odom = start_odom
-        if traveled_m is None:
-            return
-
         target_forward_m = getattr(run_fsm, "target_avoid_forward_m", AVOID_FORWARD_DIST_M)
-        if traveled_m >= target_forward_m:
+        pass_time = target_forward_m / PASS_SPEED
+        if state_elapsed() >= pass_time:
             force_stop()
             angle_now, _, _ = get_gyro_snapshot()
             run_fsm.recovery_turn_start_angle = angle_now
             print(
-                f"[통과] 엔코더 직진 완료 ({traveled_m:.3f}m / 목표={target_forward_m:.2f}m) -> 복귀 기동 시작",
+                f"[통과] 지정 시간 직진 완료 ({pass_time:.2f}s / 목표={target_forward_m:.2f}m) -> 복귀 기동 시작",
                 flush=True,
             )
             reset_turn()
@@ -998,10 +937,6 @@ def run_fsm(is_detected, frame, pair, left_d, front_d, right_d):
             actual_turned = abs(angle_after_stop - start_ang)
             target_rec_turn_deg = getattr(run_fsm, "target_recovery_turn_deg", RECOVERY_TURN_ANGLE_DEG)
             run_fsm.actual_recovery_turn_deg = actual_turned if actual_turned >= 2.0 else target_rec_turn_deg
-            odl_now, odr_now, _ = get_odom_snapshot()
-            run_fsm.recovery_diag_start_odom = (
-                (odl_now, odr_now) if (odl_now is not None and odr_now is not None) else None
-            )
             print(
                 f"[복귀 회전 정지 완료] 실제 회전각(관성 포함) = {run_fsm.actual_recovery_turn_deg:.2f} deg",
                 flush=True,
@@ -1009,22 +944,15 @@ def run_fsm(is_detected, frame, pair, left_d, front_d, right_d):
             transition(State.RECOVERY_DIAGONAL)
         return
 
-    # 6-2. 복귀 대각선 전진 (UGV02 내장 엔코더 기준 목표 거리 이동)
+    # 6-2. 복귀 대각선 전진 (시간 기반 이동)
     if state == State.RECOVERY_DIAGONAL:
-        traveled_m, start_odom = measure_encoder_segment_m(
-            getattr(run_fsm, "recovery_diag_start_odom", None),
-            "복귀 대각선 전진",
-        )
-        run_fsm.recovery_diag_start_odom = start_odom
-        if traveled_m is None:
-            return
-
         target_rec_diag_m = getattr(run_fsm, "target_recovery_diag_m", RECOVERY_DIAGONAL_DIST_M)
-        if traveled_m >= target_rec_diag_m:
+        rec_diag_time = target_rec_diag_m / PASS_SPEED
+        if state_elapsed() >= rec_diag_time:
             force_stop()
             run_fsm.recovery_align_bias_started = False
             print(
-                f"[복귀 대각선 전진 종료] 엔코더 이동거리={traveled_m:.3f}m (목표={target_rec_diag_m:.2f}m) -> 정지 후 정면 정렬 회전 준비",
+                f"[복귀 대각선 전진 종료] 경과시간={rec_diag_time:.2f}s (목표={target_rec_diag_m:.2f}m) -> 정지 후 정면 정렬 회전 준비",
                 flush=True,
             )
             transition(State.RECOVERY_DIAGONAL_PAUSE)
