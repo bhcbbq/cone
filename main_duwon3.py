@@ -65,7 +65,7 @@ AVOID_FORWARD_DIST_M = 1.15     # 5. 정면 단독 감지 시 직진 통과 목�
 RECOVERY_DIAGONAL_DIST_M = 0.60 # 6-2. 정면 단독 감지 시 복귀 대각선 전진 목표 거리 (60cm)
 
 # 정면+측면 또는 측면 단독 감지 시 소폭 회피 이동 목표 거리 (m, 거리/속도로 시간 환산)
-SIDE_AVOID_DIAGONAL_DIST_M = 0.30     # 측면 감지 시 대각선 전진 목표 거리 (50cm)
+SIDE_AVOID_DIAGONAL_DIST_M = 0.40     # 측면 감지 시 대각선 전진 목표 거리 (50cm)
 SIDE_AVOID_FORWARD_DIST_M = 0.90      # 측면 감지 시 직진 통과 목표 거리 (70cm)
 SIDE_RECOVERY_DIAGONAL_DIST_M = 0.20              # 측면 감지 시 복귀 대각선 전진 목표 거리 (20cm)
 
