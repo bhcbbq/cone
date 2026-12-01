@@ -2365,16 +2365,7 @@ def main():
         except Exception as e:
             print("[경고] HC-12 연결 실패 (원격 명령 없이 진행):", e, flush=True)
 
-        # 4. 램프 아두이노 연결
-        try:
-            lamp_serial = serial.Serial(LAMP_PORT, LAMP_BAUD, timeout=0.05)
-            time.sleep(2.0)  # 포트를 열면 아두이노가 리셋되므로 대기
-            light = LightControl.from_serial(lamp_serial)
-            print("[알림] 램프 아두이노 연결:", LAMP_PORT, flush=True)
-        except Exception as e:
-            print("[경고] 램프 아두이노 연결 실패 (램프 없이 진행):", e, flush=True)
-
-        # 5. 초음파 아두이노 연결
+        # 4. 초음파 아두이노 연결 (/dev/ttyUSB0 1회만 오픈)
         try:
             ultrasonic = create_ultrasonic_reader()
             print("[알림] 초음파 아두이노 연결:", ULTRASONIC_PORT, flush=True)
@@ -2385,6 +2376,36 @@ def main():
                 flush=True,
             )
             ultrasonic = None
+
+        # 5. 램프 제어는 초음파 아두이노가 연 시리얼 객체 공유
+        try:
+            shared_ser = (
+                next(
+                    (
+                        v
+                        for v in vars(ultrasonic).values()
+                        if isinstance(v, serial.Serial)
+                    ),
+                    None,
+                )
+                if ultrasonic is not None
+                else None
+            )
+            if shared_ser is not None:
+                lamp_serial = None  # 종료 시 ultrasonic.stop()과 중복 close 방지
+                light = LightControl.from_serial(shared_ser)
+                print(
+                    "[알림] 램프 아두이노 연결 (초음파 시리얼 공유):",
+                    ULTRASONIC_PORT,
+                    flush=True,
+                )
+            else:
+                print(
+                    "[경고] 램프 공유용 시리얼 객체를 찾지 못함 (램프 없이 진행)",
+                    flush=True,
+                )
+        except Exception as e:
+            print("[경고] 램프 아두이노 연결 실패 (램프 없이 진행):", e, flush=True)
 
         time.sleep(0.3)
 
