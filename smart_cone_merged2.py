@@ -99,12 +99,12 @@ ALIGN_ANGLE_OFFSET_DEG = 5.0       # 정렬 회전 미세 보정 각도 (덜 돌
 RECOVERY_TURN_ANGLE_DEG = 8.0      # 복귀 회전 목표 각도 (도)
 TURN_TOLERANCE_DEG = 1.5           # 회전 목표 허용 오차 (도)
 
-DIRECT_TURN_SPEED = 0.15           # 기본 회피/복귀 제자리 회전 바퀴 속도
-DIRECT_TURN_SLOW_SPEED = 0.11      # 목표각 근접 시 감속 바퀴 속도
-DIRECT_TURN_SLOW_REMAIN_DEG = 15.0
+DIRECT_TURN_SPEED = 0.2           # 기본 회피/복귀 제자리 회전 바퀴 속도
+DIRECT_TURN_SLOW_SPEED = 0.14     # 목표각 근접 시 감속 바퀴 속도
+DIRECT_TURN_SLOW_REMAIN_DEG = 8.0
 
-ALIGN_TURN_SPEED = 0.105           # 정렬 회전 시작 바퀴 속도
-ALIGN_TURN_SLOW_SPEED = 0.080      # 정렬 목표각 근접 시 감속 바퀴 속도
+ALIGN_TURN_SPEED = 0.2           # 정렬 회전 시작 바퀴 속도
+ALIGN_TURN_SLOW_SPEED = 0.12     # 정렬 목표각 근접 시 감속 바퀴 속도
 
 TURN_TIMEOUT_S = 8.0
 IMU_STALE_TIMEOUT_S = 0.35
