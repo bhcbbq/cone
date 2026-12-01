@@ -174,6 +174,9 @@ control_failure = None
 
 last_hc12_rx_time = time.monotonic()
 hc12_failsafe_triggered = False
+failsafe_resume_mode = None
+failsafe_heartbeat_count = 0
+FAILSAFE_RESUME_HEARTBEATS = 3
 
 # 시리얼 및 장치 핸들
 ugv_serial = None
@@ -581,6 +584,10 @@ def hc12_thread_task():
 
     global last_hc12_rx_time
     global hc12_failsafe_triggered
+    global failsafe_resume_mode
+    global failsafe_heartbeat_count
+    global avoid_state_enter_time
+    global turn_context
 
     global start_odl
     global start_odr
@@ -625,11 +632,101 @@ def hc12_thread_task():
 
                     # HC-12에서 정상 데이터가 들어온 시각 갱신
                     last_hc12_rx_time = time.monotonic()
-                    hc12_failsafe_triggered = False
 
-                    # 앱에서 주기적으로 보내는 연결 확인 신호
+                    # ==================================================
+                    # HEARTBEAT / FAIL-SAFE 자동 복귀
+                    # ==================================================
                     if cmd == "HEARTBEAT":
+                        if hc12_failsafe_triggered:
+                            failsafe_heartbeat_count += 1
+
+                            print(
+                                "[FAIL-SAFE 복구]",
+                                f"HEARTBEAT {failsafe_heartbeat_count}/{FAILSAFE_RESUME_HEARTBEATS}",
+                                flush=True,
+                            )
+
+                            if failsafe_heartbeat_count >= FAILSAFE_RESUME_HEARTBEATS:
+                                resume_mode = failsafe_resume_mode
+                                resume_now = time.monotonic()
+
+                                # 회피 회전 중이었다면 끊겨 있던 시간을 watchdog에 포함하지 않음
+                                gyro_angle, _, gyro_seq = get_gyro_snapshot()
+
+                                with state_lock:
+                                    if resume_mode in (
+                                        "DRIVE",
+                                        "RETURN_TURN",
+                                        "RETURN_ALIGN",
+                                        "RETURN_DRIVE",
+                                    ):
+                                        mode = resume_mode
+                                    else:
+                                        mode = "IDLE"
+
+                                    # RETURN 180도 회전 재개 시 정지 중 yaw 변화는 누적하지 않도록 기준 갱신
+                                    if (
+                                        resume_mode == "RETURN_TURN"
+                                        and current_yaw is not None
+                                    ):
+                                        return_turn_last_yaw = current_yaw
+
+                                    # 장애물 회피 FSM의 pause/timeout 시간도 재개 시점부터 다시 계산
+                                    avoid_state_enter_time = resume_now
+
+                                    if turn_context is not None:
+                                        turn_context["started"] = resume_now
+                                        turn_context["last_motion"] = resume_now
+                                        turn_context["last_angle"] = gyro_angle
+                                        turn_context["last_seq"] = gyro_seq
+
+                                    failsafe_resume_mode = None
+
+                                hc12_failsafe_triggered = False
+                                failsafe_heartbeat_count = 0
+
+                                if resume_mode in (
+                                    "DRIVE",
+                                    "RETURN_TURN",
+                                    "RETURN_ALIGN",
+                                    "RETURN_DRIVE",
+                                ):
+                                    print(
+                                        "[FAIL-SAFE 복구] 통신 정상 ->",
+                                        resume_mode,
+                                        "자동 재개",
+                                        flush=True,
+                                    )
+                                else:
+                                    print(
+                                        "[FAIL-SAFE 복구] 통신 정상 -> IDLE 유지",
+                                        flush=True,
+                                    )
+                        else:
+                            failsafe_heartbeat_count = 0
+
                         continue
+
+                    # 사용자가 직접 새 제어 명령을 보내면 자동복귀 대기를 취소하고
+                    # 새 명령을 우선 처리
+                    if hc12_failsafe_triggered and (
+                        cmd in (
+                            "STOP",
+                            "EMERGENCY_STOP",
+                            "START",
+                            "RETURN",
+                            "RESUME_RETURN",
+                            "RESET_DISTANCE",
+                        )
+                        or cmd.startswith("MANUAL:")
+                    ):
+                        hc12_failsafe_triggered = False
+                        failsafe_heartbeat_count = 0
+                        failsafe_resume_mode = None
+                        print(
+                            "[FAIL-SAFE] 사용자 명령 수신 -> 자동복귀 대기 취소",
+                            flush=True,
+                        )
 
                     print("[HC12 RX]", cmd, flush=True)
 
@@ -1805,6 +1902,8 @@ def control_thread_task():
     global lane_lost_printed, align_stable_count, mode
     global last_hc12_rx_time
     global hc12_failsafe_triggered
+    global failsafe_resume_mode
+    global failsafe_heartbeat_count
     global manual_left_speed
     global manual_right_speed
     global paused_return_mode
@@ -1854,23 +1953,43 @@ def control_thread_task():
                 if not hc12_failsafe_triggered:
 
                     hc12_failsafe_triggered = True
+                    failsafe_heartbeat_count = 0
 
                     with state_lock:
+                        # 자동 재개 대상은 자율주행/복귀만.
+                        # MANUAL은 끊기면 정지 후 자동 재개하지 않음.
+                        if mode in (
+                            "DRIVE",
+                            "RETURN_TURN",
+                            "RETURN_ALIGN",
+                            "RETURN_DRIVE",
+                        ):
+                            failsafe_resume_mode = mode
+                        else:
+                            failsafe_resume_mode = None
+
                         mode = "IDLE"
 
                         manual_left_speed = 0.0
                         manual_right_speed = 0.0
 
                         stop_pending = False
-                        paused_return_mode = None
 
-                    reset_avoidance_fsm()
+                    # 자동 재개를 위해 거리/FSM/복귀 진행상태는 초기화하지 않음
                     stop_ugv_now()
 
-                    print(
-                        "[FAIL-SAFE] HC-12 통신 끊김 -> UGV 즉시 정지",
-                        flush=True,
-                    )
+                    if failsafe_resume_mode is not None:
+                        print(
+                            "[FAIL-SAFE] HC-12 통신 끊김 -> UGV 정지 /",
+                            failsafe_resume_mode,
+                            "상태 저장 / 재연결 대기",
+                            flush=True,
+                        )
+                    else:
+                        print(
+                            "[FAIL-SAFE] HC-12 통신 끊김 -> UGV 정지 / 자동 재개 없음",
+                            flush=True,
+                        )
 
                 time.sleep(CONTROL_PERIOD_S)
                 continue
