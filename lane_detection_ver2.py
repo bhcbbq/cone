@@ -18,11 +18,11 @@ COLOR_BONUS = 40.0
 MIN_COLOR_RATIO = 0.3
 
 # 화면 아래로 연장한 x좌표의 허용 범위: 화면 폭 기준 -50% ~ 150%. (실외 -1.0,2.0)
-LANE_X_MIN_RATIO = -1.0
-LANE_X_MAX_RATIO = 2.0
+LANE_X_MIN_RATIO = -1.5
+LANE_X_MAX_RATIO = 2.5
 # 양쪽 차선 간격의 최소/최대 허용값 (화면 폭 비율, 검정 도로 실측 폭 ~1.34 기준) (실외 수정 MAX_LANE_WIDTH_RATIO = 3.00, 137번 줄도 수정)
 MIN_LANE_WIDTH_RATIO = 0.70
-MAX_LANE_WIDTH_RATIO = 3.00
+MAX_LANE_WIDTH_RATIO = 4.00
 # 학습된 차선 폭(self.lane_width) 대비 허용 오차 비율 (±25%)
 LEARNED_WIDTH_TOLERANCE = 0.25
 
