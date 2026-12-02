@@ -2170,11 +2170,11 @@ def control_thread_task():
                     )
 
                 if remaining_deg <= TURN_SLOW_REMAIN_DEG:
-                    target_left = -0.04
-                    target_right = 0.10
+                    target_left = -0.06
+                    target_right = 0.15
                 else:
-                    target_left = -0.08
-                    target_right = 0.20
+                    target_left = -0.12
+                    target_right = 0.30
 
                 if turn_left_cmd < target_left:
                     turn_left_cmd = min(turn_left_cmd + TURN_RAMP_STEP, target_left)
