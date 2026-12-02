@@ -75,7 +75,7 @@ LAMP_BAUD = 115200
 
 # --- 주행 속도 설정 ---
 BASE_SPEED = 0.3  # 자율 차선추종 기본 속도 (m/s)
-AVOID_SPEED = 0.2  # 장애물 회피 대각선 전진 속도 (m/s)
+AVOID_SPEED = 0.25  # 장애물 회피 대각선 전진 속도 (m/s)
 PASS_SPEED = 0.40  # 장애물 직진 통과 및 복귀 대각선 속도 (m/s)
 
 # 수동 주행 전용 속도 (앱 슬라이더 SPEED:0.20 ~ 0.50로 변경)
@@ -99,7 +99,7 @@ ALIGN_ANGLE_OFFSET_DEG = 0.0  # 정렬 회전 미세 보정 각도 (덜 돌면 +
 RECOVERY_TURN_ANGLE_DEG = 8.0  # 복귀 회전 목표 각도 (도)
 TURN_TOLERANCE_DEG = 1.5  # 회전 목표 허용 오차 (도)
 
-DIRECT_TURN_SPEED = 0.2  # 기본 회피/복귀 제자리 회전 바퀴 속도
+DIRECT_TURN_SPEED = 0.28  # 기본 회피/복귀 제자리 회전 바퀴 속도
 DIRECT_TURN_SLOW_SPEED = 0.14  # 목표각 근접 시 감속 바퀴 속도6
 DIRECT_TURN_SLOW_REMAIN_DEG = 8.0
 
