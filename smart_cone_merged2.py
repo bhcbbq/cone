@@ -74,7 +74,7 @@ LAMP_PORT = "/dev/ttyUSB1"  # 램프 제어 아두이노 (초음파 포트와 �
 LAMP_BAUD = 115200
 
 # --- 주행 속도 설정 ---
-BASE_SPEED = 2  # 자율 차선추종 기본 속도 (m/s)
+BASE_SPEED = 1  # 자율 차선추종 기본 속도 (m/s)
 AVOID_SPEED = 0.2  # 장애물 회피 대각선 전진 속도 (m/s)
 PASS_SPEED = 0.40  # 장애물 직진 통과 및 복귀 대각선 속도 (m/s)
 
