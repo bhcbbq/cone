@@ -113,7 +113,7 @@ IMU_MIN_MOTION_DEG = 1.0
 IMU_MAX_STEP_DEG = 45.0
 
 # 엔코더 기반 회피 직진/대각선 이동 목표 거리 (m)
-AVOID_DIAGONAL_DIST_M = 0.65  # 3. 대각선 전진 목표 거리 (60cm)
+AVOID_DIAGONAL_DIST_M = 0.6  # 3. 대각선 전진 목표 거리 (60cm)
 AVOID_FORWARD_DIST_M = 1.00  # 5. 직진 통과 목표 거리 (1m)
 RECOVERY_DIAGONAL_DIST_M = 0.50  # 6-2. 복귀 대각선 전진 목표 거리 (60cm)
 ODOM_STALE_TIMEOUT_S = 1.0
