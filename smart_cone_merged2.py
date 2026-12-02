@@ -74,7 +74,7 @@ LAMP_PORT = "/dev/ttyUSB1"  # 램프 제어 아두이노 (초음파 포트와 �
 LAMP_BAUD = 115200
 
 # --- 주행 속도 설정 ---
-BASE_SPEED = 0.4  # 자율 차선추종 기본 속도 (m/s)
+BASE_SPEED = 0.  # 자율 차선추종 기본 속도 (m/s)
 AVOID_SPEED = 0.2  # 장애물 회피 대각선 전진 속도 (m/s)
 PASS_SPEED = 0.40  # 장애물 직진 통과 및 복귀 대각선 속도 (m/s)
 
@@ -2170,11 +2170,11 @@ def control_thread_task():
                     )
 
                 if remaining_deg <= TURN_SLOW_REMAIN_DEG:
-                    target_left = -0.04
-                    target_right = 0.10
+                    target_left = -0.06
+                    target_right = 0.15
                 else:
-                    target_left = -0.08
-                    target_right = 0.20
+                    target_left = -0.12
+                    target_right = 0.30
 
                 if turn_left_cmd < target_left:
                     turn_left_cmd = min(turn_left_cmd + TURN_RAMP_STEP, target_left)
