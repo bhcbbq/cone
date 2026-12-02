@@ -264,7 +264,9 @@ def set_lamp(on):
     if light is None:
         return
     try:
-        light.on() if on else light.off()
+        for _ in range(3):
+            light.on() if on else light.off()
+            time.sleep(0.05)
         print(f"[LAMP] {'ON' if on else 'OFF'}", flush=True)
     except Exception as e:
         print("[LAMP 오류]", e, flush=True)
@@ -706,9 +708,12 @@ def hc12_thread_task():
                                         resume_mode == "DRIVE"
                                         and target_distance_m is not None
                                         and drive_segment_distance >= target_distance_m
-
-
                                     ):
+
+                                        for _ in range(3):
+                                            set_lamp(True)
+                                            time.sleep(0.05)
+                                            
                                         arrived_distance = drive_segment_distance
                                         mode = "IDLE"
                                         stop_pending = False
