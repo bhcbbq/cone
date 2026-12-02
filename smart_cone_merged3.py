@@ -65,7 +65,7 @@ UGV_BAUD = 115200
 
 HC12_PORT = "/dev/ttyTHS1"
 HC12_BAUD = 115200
-HC12_FAILSAFE_TIMEOUT_S = 1.0  # heartbeat 0.5s 기준: 1초 미수신 시 fail-safe
+HC12_FAILSAFE_TIMEOUT_S = 3.0  # heartbeat 0.5s 기준: 1초 미수신 시 fail-safe
 
 ULTRASONIC_PORT = "/dev/ttyUSB0"  # 초음파 센서 아두이노
 ULTRASONIC_BAUD = 115200
