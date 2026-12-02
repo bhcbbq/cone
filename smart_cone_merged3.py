@@ -706,12 +706,9 @@ def hc12_thread_task():
                                         resume_mode == "DRIVE"
                                         and target_distance_m is not None
                                         and drive_segment_distance >= target_distance_m
-                                    ):
 
-                                        for _ in range(3):
-                                            set_lamp(True)
-                                            time.sleep(0.05)
-                                            
+
+                                    ):
                                         arrived_distance = drive_segment_distance
                                         mode = "IDLE"
                                         stop_pending = False
