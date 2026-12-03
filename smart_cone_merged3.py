@@ -1667,12 +1667,10 @@ def process_lane_frame(frame, lane_tracker, frame_time):
     )
     return error, result_image, is_detected, pair, raw_edges, lane_edge_image
 
-
 def get_obstacle_direction_by_contour(frame, pair):
     """lane_detection_ver2의 pair([x_at_0.76H, x_at_0.94H]) 좌표를 사용해 장애물 위치 판별"""
     if pair is None or len(pair) < 2:
-        return AvoidDirection.LEFT
-
+        return AvoidDirection.RIGHT  # 기존: AvoidDirection.LEFT
     height, width = frame.shape[:2]
     y_top = height * 0.76
     y_bottom = height * 0.94
@@ -1689,7 +1687,7 @@ def get_obstacle_direction_by_contour(frame, pair):
     x2 = min(width, int(x_right - margin_px))
 
     if x2 <= x1 or y2 <= y1:
-        return AvoidDirection.LEFT
+        return AvoidDirection.RIGHT
 
     roi = frame[y1:y2, x1:x2]
     gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
@@ -1703,13 +1701,13 @@ def get_obstacle_direction_by_contour(frame, pair):
     min_area = max(40, int((x2 - x1) * (y2 - y1) * 0.01))
     valid_contours = [c for c in contours if cv2.contourArea(c) >= min_area]
 
-    if valid_contours:
+   if valid_contours:
         largest_contour = max(valid_contours, key=cv2.contourArea)
         bx, _, bw, _ = cv2.boundingRect(largest_contour)
         if (x1 + bx + bw / 2.0) >= lane_center:
             return AvoidDirection.LEFT
         return AvoidDirection.RIGHT
-    return AvoidDirection.LEFT
+    return AvoidDirection.RIGHT      # 기존: AvoidDirection.LEFT
 
 
 def create_ultrasonic_reader():
