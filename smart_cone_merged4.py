@@ -7,13 +7,13 @@
 #    - "T":1001 패킷의 자이로 Z축(gz) 직접 적분 (장애물 회피/복귀 제자리 회전용)
 #    - "T":2100 패킷의 엔코더(odl/odr), 배터리, IMU yaw(180도 RETURN_TURN용), 전도(tipped) 처리
 #    - "T":2102 목표거리 도착 패킷 처리
-# 3. 자율주행(DRIVE, RETURN_DRIVE) 중 초음파 기반 15단계 장애물 회피 및 정면 정렬/차선 복귀 FSM 동작
+# 3. 자율주행(DRIVE, RETURN_DRIVE) 중 초음파 + 카메라 윤곽선 기반 장애물 회피 및 정면 정렬/차선 복귀 FSM
+#    - 전방 70cm 이하 감지 시:
+#      * 좌/우 초음파 모두 감지 -> 정지 대기
+#      * 좌/우 중 한쪽만 감지 -> 반대 방향으로 회피
+#      * 좌/우 모두 미감지 -> 카메라 윤곽선 좌/우 여유 공간 비교 후 넓은 쪽으로 회피
 # 4. 포트 충돌 방지: 초음파 아두이노(ULTRASONIC_PORT)와 램프 아두이노(LAMP_PORT) 포트 분리
-#    (실행 전 터미널에서 `ls /dev/ttyUSB* /dev/ttyACM*`로 실제 포트 확인 필요)
-# 5. 장애물 회피 FSM 상태별 실시간 엔코더 거리 계산 적용:
-#    - 4회 회전 및 회전 직후 정지 대기 구간: 거리 누적 중지 (가중치 0.0, prev_odl/odr만 갱신)
-#    - 대각선 전진 구간: 자이로 실제 회전각 기반 cos(theta) 직진 성분 누적
-#    - 일반 차선 추종 및 직진 통과 구간: 전량 누적 (가중치 1.0)
+# 5. 장애물 회피 FSM 상태별 실시간 엔코더 거리 계산 적용
 # ============================================================
 
 import cv2
@@ -65,7 +65,7 @@ UGV_BAUD = 115200
 
 HC12_PORT = "/dev/ttyTHS1"
 HC12_BAUD = 115200
-HC12_FAILSAFE_TIMEOUT_S = 1.0  # heartbeat 0.5s 기준: 1초 미수신 시 fail-safe
+HC12_FAILSAFE_TIMEOUT_S = 3.0  # heartbeat 0.5s 기준: 3초 미수신 시 fail-safe
 
 ULTRASONIC_PORT = "/dev/ttyUSB0"  # 초음파 센서 아두이노
 ULTRASONIC_BAUD = 115200
@@ -75,7 +75,7 @@ LAMP_BAUD = 115200
 
 # --- 주행 속도 설정 ---
 BASE_SPEED = 0.3  # 자율 차선추종 기본 속도 (m/s)
-AVOID_SPEED = 0.2  # 장애물 회피 대각선 전진 속도 (m/s)
+AVOID_SPEED = 0.25  # 장애물 회피 대각선 전진 속도 (m/s)
 PASS_SPEED = 0.40  # 장애물 직진 통과 및 복귀 대각선 속도 (m/s)
 
 # 수동 주행 전용 속도 (앱 슬라이더 SPEED:0.20 ~ 0.50로 변경)
@@ -94,17 +94,17 @@ RETURN_DETECT_STABLE_FRAMES = 5  # 180도 회전 후 정지 상태에서 차선 
 GYRO_LSB_PER_DEG = 16.4  # 16비트 자이로(±2000 deg/s) 표준 계수
 GYRO_SIGN = 1.0  # 왼쪽 회전 시 + 증가면 1.0, 반대면 -1.0
 
-TURN_ANGLE_DEG = 25.0  # 회피 회전 목표 각도 (도)
+TURN_ANGLE_DEG = 20.0  # 회피 회전 목표 각도 (도)
 ALIGN_ANGLE_OFFSET_DEG = 0.0  # 정렬 회전 미세 보정 각도 (덜 돌면 +, 더 돌면 -)
-RECOVERY_TURN_ANGLE_DEG = 8.0  # 복귀 회전 목표 각도 (도)
+RECOVERY_TURN_ANGLE_DEG = 15.0  # 복귀 회전 목표 각도 (도)
 TURN_TOLERANCE_DEG = 1.5  # 회전 목표 허용 오차 (도)
 
-DIRECT_TURN_SPEED = 0.2  # 기본 회피/복귀 제자리 회전 바퀴 속도
-DIRECT_TURN_SLOW_SPEED = 0.14  # 목표각 근접 시 감속 바퀴 속도6
+DIRECT_TURN_SPEED = 0.28  # 기본 회피/복귀 제자리 회전 바퀴 속도
+DIRECT_TURN_SLOW_SPEED = 0.14  # 목표각 근접 시 감속 바퀴 속도
 DIRECT_TURN_SLOW_REMAIN_DEG = 8.0
 
-ALIGN_TURN_SPEED = 0.2  # 정렬 회전 시작 바퀴 속도
-ALIGN_TURN_SLOW_SPEED = 0.12  # 정렬 목표각 근접 시 감속 바퀴 속도
+ALIGN_TURN_SPEED = 0.28  # 정렬 회전 시작 바퀴 속도
+ALIGN_TURN_SLOW_SPEED = 0.14  # 정렬 목표각 근접 시 감속 바퀴 속도
 
 TURN_TIMEOUT_S = 8.0
 IMU_STALE_TIMEOUT_S = 0.35
@@ -113,13 +113,14 @@ IMU_MIN_MOTION_DEG = 1.0
 IMU_MAX_STEP_DEG = 45.0
 
 # 엔코더 기반 회피 직진/대각선 이동 목표 거리 (m)
-AVOID_DIAGONAL_DIST_M = 0.80  # 3. 대각선 전진 목표 거리 (60cm)
+AVOID_DIAGONAL_DIST_M = 0.6  # 3. 대각선 전진 목표 거리 (60cm)
 AVOID_FORWARD_DIST_M = 1.00  # 5. 직진 통과 목표 거리 (1m)
-RECOVERY_DIAGONAL_DIST_M = 0.60  # 6-2. 복귀 대각선 전진 목표 거리 (60cm)
+RECOVERY_DIAGONAL_DIST_M = 0.50  # 6-2. 복귀 대각선 전진 목표 거리 (50cm)
 ODOM_STALE_TIMEOUT_S = 1.0
 
 # --- 초음파 / 카메라 / 제어 주기 설정 ---
-FRONT_STOP_CM = 70.0
+FRONT_STOP_CM = 70.0  # 전방 초음파 장애물 감지 기준 거리 (cm)
+SIDE_OBSTACLE_CM = 50.0  # 좌/우측 초음파 장애물 감지 기준 거리 (cm)
 NO_OBSTACLE = -1.0
 
 FRAME_TIMEOUT = 0.5
@@ -153,7 +154,7 @@ class AvoidState(Enum):
     AVOID_FORWARD = auto()
     RECOVERY_TURN_IN = auto()
     RECOVERY_TURN_PAUSE = auto()  # 복귀 회전 후 실제 회전각 확정
-    RECOVERY_DIAGONAL = auto()  # 60cm 대각선 전진
+    RECOVERY_DIAGONAL = auto()  # 복귀 대각선 전진
     RECOVERY_DIAGONAL_PAUSE = auto()  # 대각선 전진 후 정지 및 영점 보정
     RECOVERY_ALIGN = auto()  # 정면 정렬 회전
     RECOVERY_LANE_WAIT = auto()  # 정지 상태에서 차선 인식 대기 (5초 타임아웃)
@@ -264,7 +265,9 @@ def set_lamp(on):
     if light is None:
         return
     try:
-        light.on() if on else light.off()
+        for _ in range(3):
+            light.on() if on else light.off()
+            time.sleep(0.05)
         print(f"[LAMP] {'ON' if on else 'OFF'}", flush=True)
     except Exception as e:
         print("[LAMP 오류]", e, flush=True)
@@ -474,6 +477,7 @@ def reset_avoidance_fsm(clear_fault=False):
     run_avoidance_fsm.avoid_diag_start_odom = None
     run_avoidance_fsm.avoid_forward_start_odom = None
     run_avoidance_fsm.recovery_diag_start_odom = None
+    run_avoidance_fsm.blocked_logged = False
 
     with state_lock:
         avoid_state = AvoidState.LANE_FOLLOWING
@@ -647,6 +651,8 @@ def hc12_thread_task():
     global return_turn_direction
     global align_stable_count
     global paused_return_mode
+    global return_drive_start_odl
+    global return_drive_start_odr
 
     buffer = ""
     print("[알림] HC-12 명령 수신 스레드 시작", flush=True)
@@ -747,16 +753,12 @@ def hc12_thread_task():
                                     ):
                                         mode = resume_mode
 
-                                        # RETURN 180도 회전 재개 시 정지 중 yaw 변화는
-                                        # 누적하지 않도록 기준만 현재 yaw로 다시 맞춤
                                         if (
                                             resume_mode == "RETURN_TURN"
                                             and current_yaw is not None
                                         ):
                                             return_turn_last_yaw = current_yaw
 
-                                        # 장애물 회피 FSM pause/timeout 시간은
-                                        # 재개 시점부터 다시 계산
                                         avoid_state_enter_time = resume_now
 
                                         if turn_context is not None:
@@ -771,7 +773,6 @@ def hc12_thread_task():
                                             else "RETURNING"
                                         )
                                     else:
-                                        # MANUAL 등은 자동 재개하지 않음
                                         mode = "IDLE"
                                         recovery_status = "STOPPED"
 
@@ -802,7 +803,6 @@ def hc12_thread_task():
                                     )
 
                                 elif recovery_status == "DRIVING":
-                                    # 앱 재연결 후 버튼 상태를 STOP(주행 중)으로 복원
                                     send_hc12("DRIVING")
                                     print(
                                         "[FAIL-SAFE 복구] 통신 정상 -> DRIVE 자동 재개 / DRIVING 재전송",
@@ -810,7 +810,6 @@ def hc12_thread_task():
                                     )
 
                                 elif recovery_status == "RETURNING":
-                                    # 앱 재연결 후 복귀 상태 동기화
                                     send_hc12("RETURNING")
                                     print(
                                         "[FAIL-SAFE 복구] 통신 정상 ->",
@@ -830,8 +829,6 @@ def hc12_thread_task():
 
                         continue
 
-                    # 사용자가 직접 새 제어 명령을 보내면 자동복귀 대기를 취소하고
-                    # 새 명령을 우선 처리
                     if hc12_failsafe_triggered and (
                         cmd
                         in (
@@ -1369,13 +1366,7 @@ def ugv_receive_thread_task():
                         else:
                             effective_step_m = 0.0
 
-                        # ========================================================
                         # FAIL-SAFE 정지 중 관성 거리 누적
-                        # - mode는 안전을 위해 IDLE이지만, 끊기기 직전 DRIVE/RETURN_DRIVE
-                        #   상태를 failsafe_resume_mode에 보존하고 있음
-                        # - 모터 STOP 명령 후 실제 바퀴가 완전히 멈출 때까지 굴러간
-                        #   엔코더 거리도 목표거리 계산에서 빠지지 않도록 계속 누적
-                        # ========================================================
                         if current_mode == "IDLE" and hc12_failsafe_triggered:
                             if failsafe_resume_mode == "DRIVE":
                                 drive_segment_distance += effective_step_m
@@ -1662,27 +1653,34 @@ def process_lane_frame(frame, lane_tracker, frame_time):
 
 
 def get_obstacle_direction_by_contour(frame, pair):
-    """lane_detection_ver2의 pair([x_at_0.76H, x_at_0.94H]) 좌표를 사용해 장애물 위치 판별"""
-    if pair is None or len(pair) < 2:
-        return AvoidDirection.LEFT
-
+    """
+    좌/우측 초음파에 장애물이 감지되지 않았을 때 카메라 윤곽선(Contour)으로
+    장애물 좌우 여유 공간을 비교해 더 넓은 쪽 방향을 반환.
+    """
     height, width = frame.shape[:2]
-    y_top = height * 0.76
-    y_bottom = height * 0.94
-    y_eval = height * ((0.52 + 0.84) / 2.0)
-    ratio = (y_eval - y_top) / (y_bottom - y_top)
+    has_valid_lane = pair is not None and len(pair) >= 2
 
-    x_left = float(pair[0][0] + (pair[0][1] - pair[0][0]) * ratio)
-    x_right = float(pair[1][0] + (pair[1][1] - pair[1][0]) * ratio)
-    lane_center = (x_left + x_right) / 2.0
-    margin_px = int((x_right - x_left) * 0.10)
+    if has_valid_lane:
+        y_top = height * 0.76
+        y_bottom = height * 0.94
+        y_eval = height * ((0.52 + 0.84) / 2.0)
+        ratio = (y_eval - y_top) / (y_bottom - y_top)
+
+        x_left = float(pair[0][0] + (pair[0][1] - pair[0][0]) * ratio)
+        x_right = float(pair[1][0] + (pair[1][1] - pair[1][0]) * ratio)
+        margin_px = int((x_right - x_left) * 0.10)
+    else:
+        # 차선 미인식(또는 IGNORE_LANE_MODE) 시 화면 중앙 영역 기준으로 판별
+        x_left = width * 0.15
+        x_right = width * 0.85
+        margin_px = 0
 
     y1, y2 = int(height * 0.52), int(height * 0.84)
     x1 = max(0, int(x_left + margin_px))
     x2 = min(width, int(x_right - margin_px))
 
     if x2 <= x1 or y2 <= y1:
-        return AvoidDirection.LEFT
+        return AvoidDirection.LEFT, 0.0, 0.0
 
     roi = frame[y1:y2, x1:x2]
     gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
@@ -1699,10 +1697,17 @@ def get_obstacle_direction_by_contour(frame, pair):
     if valid_contours:
         largest_contour = max(valid_contours, key=cv2.contourArea)
         bx, _, bw, _ = cv2.boundingRect(largest_contour)
-        if (x1 + bx + bw / 2.0) >= lane_center:
-            return AvoidDirection.LEFT
-        return AvoidDirection.RIGHT
-    return AvoidDirection.LEFT
+        obs_left_x = x1 + bx
+        obs_right_x = x1 + bx + bw
+
+        left_free_px = max(0.0, obs_left_x - x_left)
+        right_free_px = max(0.0, x_right - obs_right_x)
+
+        if left_free_px >= right_free_px:
+            return AvoidDirection.LEFT, left_free_px, right_free_px
+        return AvoidDirection.RIGHT, left_free_px, right_free_px
+
+    return AvoidDirection.LEFT, 0.0, 0.0
 
 
 def create_ultrasonic_reader():
@@ -1771,37 +1776,59 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
     else:
         return
 
-    # 1. 차선 추종 중 전방 초음파 장애물 감지
+    # 1. 차선 추종 중 전방 초음파 장애물 감지 (70cm 이하)
     if cur_state == AvoidState.LANE_FOLLOWING:
         is_front_close = (0.0 < front_d <= FRONT_STOP_CM) or (
             front_obstacle_count > 0 and front_d < 0
         )
 
         if is_front_close:
-            front_obstacle_count += 1
+            front_obstacle_count = min(front_obstacle_count + 1, 3)
             force_stop_avoid()
         else:
             if front_obstacle_count > 0:
                 front_obstacle_count -= 1
+            run_avoidance_fsm.blocked_logged = False
 
         if front_obstacle_count >= 2:
-            front_obstacle_count = 0
             force_stop_avoid()
 
-            vision_dir = get_obstacle_direction_by_contour(frame, pair)
-            if 25.0 < left_d and 25.0 < right_d:
-                if left_d > right_d + 15.0:
-                    avoid_direction = AvoidDirection.LEFT
-                elif right_d > left_d + 15.0:
-                    avoid_direction = AvoidDirection.RIGHT
-                else:
-                    avoid_direction = vision_dir
+            left_detected = 0.0 < left_d <= SIDE_OBSTACLE_CM
+            right_detected = 0.0 < right_d <= SIDE_OBSTACLE_CM
+
+            # 양쪽 초음파 모두 장애물 감지 시 정지 대기
+            if left_detected and right_detected:
+                if not getattr(run_avoidance_fsm, "blocked_logged", False):
+                    print(
+                        f"\n[OBSTACLE BLOCKED] 전방({front_d:.1f}cm) 및 좌({left_d:.1f}cm)/우({right_d:.1f}cm) 모두 장애물 감지 -> 정지 대기",
+                        flush=True,
+                    )
+                    send_hc12("OBSTACLE_BLOCKED")
+                    run_avoidance_fsm.blocked_logged = True
+                return
+
+            run_avoidance_fsm.blocked_logged = False
+            front_obstacle_count = 0
+
+            # 한쪽만 감지되면 반대 방향으로 회피, 둘 다 미감지면 카메라 윤곽선 여유 공간 비교
+            if left_detected:
+                avoid_direction = AvoidDirection.RIGHT
+                reason_str = f"좌측 감지({left_d:.1f}cm) -> 우측 회피"
+            elif right_detected:
+                avoid_direction = AvoidDirection.LEFT
+                reason_str = f"우측 감지({right_d:.1f}cm) -> 좌측 회피"
             else:
-                avoid_direction = vision_dir
+                avoid_direction, left_space, right_space = (
+                    get_obstacle_direction_by_contour(frame, pair)
+                )
+                reason_str = (
+                    f"좌/우 미감지 -> 카메라 윤곽선 여유공간 비교 "
+                    f"(좌:{left_space:.0f}px vs 우:{right_space:.0f}px) -> {avoid_direction.name}"
+                )
 
             run_avoidance_fsm.bias_started = False
             print(
-                f"\n[OBSTACLE DETECTED] Front: {front_d:.1f}cm -> Avoid Dir: {avoid_direction.name}",
+                f"\n[OBSTACLE DETECTED] Front: {front_d:.1f}cm | L:{left_d:.1f}cm R:{right_d:.1f}cm | {reason_str}",
                 flush=True,
             )
             transition_avoid(AvoidState.AVOID_START_PAUSE)
@@ -1997,7 +2024,7 @@ def run_avoidance_fsm(is_detected, frame, pair, left_d, front_d, right_d):
             transition_avoid(AvoidState.RECOVERY_DIAGONAL)
         return
 
-    # 6-2. 복귀 대각선 전진 (UGV02 내장 엔코더 기준 60cm 이동)
+    # 6-2. 복귀 대각선 전진 (UGV02 내장 엔코더 기준 50cm 이동)
     if cur_state == AvoidState.RECOVERY_DIAGONAL:
         traveled_m, start_odom = measure_encoder_segment_m(
             getattr(run_avoidance_fsm, "recovery_diag_start_odom", None),
@@ -2142,15 +2169,11 @@ def control_thread_task():
                 )
                 and now - last_hc12_rx_time > HC12_FAILSAFE_TIMEOUT_S
             ):
-
                 if not hc12_failsafe_triggered:
-
                     hc12_failsafe_triggered = True
                     failsafe_heartbeat_count = 0
 
                     with state_lock:
-                        # 자동 재개 대상은 자율주행/복귀만.
-                        # MANUAL은 끊기면 정지 후 자동 재개하지 않음.
                         if mode in (
                             "DRIVE",
                             "RETURN_TURN",
@@ -2162,13 +2185,10 @@ def control_thread_task():
                             failsafe_resume_mode = None
 
                         mode = "IDLE"
-
                         manual_left_speed = 0.0
                         manual_right_speed = 0.0
-
                         stop_pending = False
 
-                    # 자동 재개를 위해 거리/FSM/복귀 진행상태는 초기화하지 않음
                     stop_ugv_now()
 
                     if failsafe_resume_mode is not None:
