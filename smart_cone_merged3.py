@@ -96,7 +96,7 @@ GYRO_SIGN = 1.0  # 왼쪽 회전 시 + 증가면 1.0, 반대면 -1.0
 
 TURN_ANGLE_DEG = 20.0  # 회피 회전 목표 각도 (도)
 ALIGN_ANGLE_OFFSET_DEG = 0.0  # 정렬 회전 미세 보정 각도 (덜 돌면 +, 더 돌면 -)
-RECOVERY_TURN_ANGLE_DEG = 15.0  # 복귀 회전 목표 각도 (도)
+RECOVERY_TURN_ANGLE_DEG = 12.0  # 복귀 회전 목표 각도 (도)
 TURN_TOLERANCE_DEG = 1.5  # 회전 목표 허용 오차 (도)
 
 DIRECT_TURN_SPEED = 0.28  # 기본 회피/복귀 제자리 회전 바퀴 속도
@@ -115,7 +115,7 @@ IMU_MAX_STEP_DEG = 45.0
 # 엔코더 기반 회피 직진/대각선 이동 목표 거리 (m)
 AVOID_DIAGONAL_DIST_M = 0.6  # 3. 대각선 전진 목표 거리 (60cm)
 AVOID_FORWARD_DIST_M = 1.00  # 5. 직진 통과 목표 거리 (1m)
-RECOVERY_DIAGONAL_DIST_M = 0.50  # 6-2. 복귀 대각선 전진 목표 거리 (60cm)
+RECOVERY_DIAGONAL_DIST_M = 0.45  # 6-2. 복귀 대각선 전진 목표 거리 (60cm)
 ODOM_STALE_TIMEOUT_S = 1.0
 
 # --- 초음파 / 카메라 / 제어 주기 설정 ---
