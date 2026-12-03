@@ -104,7 +104,7 @@ DIRECT_TURN_SLOW_SPEED = 0.14  # 목표각 근접 시 감속 바퀴 속도6
 DIRECT_TURN_SLOW_REMAIN_DEG = 8.0
 
 ALIGN_TURN_SPEED = 0.28  # 정렬 회전 시작 바퀴 속도
-ALIGN_TURN_SLOW_SPEED = 0.14  # 정렬 목표각 근접 시 감속 바퀴 속도
+ALIGN_TURN_SLOW_SPEED = 0.12  # 정렬 목표각 근접 시 감속 바퀴 속도
 
 TURN_TIMEOUT_S = 8.0
 IMU_STALE_TIMEOUT_S = 0.35
